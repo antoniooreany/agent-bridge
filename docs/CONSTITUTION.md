@@ -1,10 +1,10 @@
-# Project Constitution: Origin Bridge
+# Project Constitution: Agent Bridge
 
 Version: 1.0.0
 Status: Active
 
 ## 0. Document Purpose
-This document establishes immutable development principles for the Origin Bridge project.
+This document establishes immutable development principles for the Agent Bridge project.
 Any specification, task, branch, or code contradicting this constitution is invalid until corrected or until the constitution is revised by explicit version increment.
 
 Document Hierarchy:

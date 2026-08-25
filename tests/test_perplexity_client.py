@@ -2,8 +2,8 @@
 
 import pytest
 import requests
-from origin_bridge.exceptions import AdapterError
-from origin_bridge.perplexity_client import PerplexityClient
+from agent_bridge.exceptions import AdapterError
+from agent_bridge.perplexity_client import PerplexityClient
 
 
 class MockResponse:

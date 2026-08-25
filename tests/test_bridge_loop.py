@@ -2,8 +2,8 @@
 
 from typing import List
 import pytest
-from origin_bridge.bridge_loop import BridgeLoop, LoopResult
-from origin_bridge.exceptions import AdapterError
+from agent_bridge.bridge_loop import BridgeLoop, LoopResult
+from agent_bridge.exceptions import AdapterError
 
 
 class FakeAdapter:

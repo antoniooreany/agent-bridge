@@ -1,4 +1,4 @@
-"""Centralized constants for Origin Bridge.
+"""Centralized constants for Agent Bridge.
 
 Avoids magic numbers and hardcoded configuration across all components.
 """

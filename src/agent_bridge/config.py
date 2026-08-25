@@ -1,15 +1,15 @@
-"""Configuration loader for Origin Bridge."""
+"""Configuration loader for Agent Bridge."""
 
 import os
 from dataclasses import dataclass
-from origin_bridge.constants import (
+from agent_bridge.constants import (
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     DEFAULT_MAX_ROUNDS,
     DEFAULT_PERPLEXITY_MODEL,
     DEFAULT_ROUND_DELAY_SECONDS,
     DEFAULT_STOP_WORD,
 )
-from origin_bridge.exceptions import ConfigError
+from agent_bridge.exceptions import ConfigError
 
 
 @dataclass(frozen=True)

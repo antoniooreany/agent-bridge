@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, Optional
 import requests
-from origin_bridge.constants import (
+from agent_bridge.constants import (
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     DEFAULT_PERPLEXITY_MODEL,
     HTTP_STATUS_FORBIDDEN,
@@ -10,7 +10,7 @@ from origin_bridge.constants import (
     HTTP_STATUS_UNAUTHORIZED,
     PERPLEXITY_API_URL,
 )
-from origin_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import AdapterError
 
 
 def _build_payload(message: str, model: str) -> Dict[str, Any]:

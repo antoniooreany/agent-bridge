@@ -1,4 +1,4 @@
-# Plan: Origin Bridge
+# Plan: Agent Bridge
 
 Version: 1.0.0
 Complies with: CONSTITUTION.md v1.0.0, SPECIFICATION.md v1.0.0

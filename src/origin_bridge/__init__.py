@@ -1,1 +1,0 @@
-"""Origin Bridge package."""
