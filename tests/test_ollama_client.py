@@ -1,8 +1,8 @@
-"""Tests for OllamaClient (TASK-16)."""
+"""Tests for OllamaClient (TASK-8)."""
 
 import pytest
 import requests
-from agent_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import ProviderError
 from agent_bridge.providers.ollama_client import OllamaClient
 
 
@@ -22,7 +22,7 @@ def test_ollama_send_success(monkeypatch):
     def mock_post(*args, **kwargs):
         return MockResponse(
             status_code=200,
-            json_data={"message": {"content": "Ollama local Qwen response"}},
+            json_data={"choices": [{"message": {"content": "Ollama local Qwen response"}}]},
         )
 
     monkeypatch.setattr(requests, "post", mock_post)
@@ -33,10 +33,10 @@ def test_ollama_send_success(monkeypatch):
 
 def test_ollama_connection_error_raises_clear_instruction(monkeypatch):
     def mock_post(*args, **kwargs):
-        raise requests.ConnectionError("Connection refused")
+        raise requests.RequestException("Connection refused")
 
     monkeypatch.setattr(requests, "post", mock_post)
     client = OllamaClient()
-    with pytest.raises(AdapterError) as exc_info:
+    with pytest.raises(ProviderError) as exc_info:
         client.send("Hello")
     assert "Could not connect to Ollama daemon" in str(exc_info.value)

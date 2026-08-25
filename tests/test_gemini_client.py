@@ -1,8 +1,8 @@
-"""Tests for GeminiClient with multi-key rotation (TASK-15)."""
+"""Tests for GeminiClient with multi-key rotation (TASK-7)."""
 
 import pytest
 import requests
-from agent_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import ProviderError
 from agent_bridge.providers.gemini_client import GeminiClient
 
 
@@ -22,7 +22,7 @@ def test_gemini_send_success(monkeypatch):
     def mock_post(*args, **kwargs):
         return MockResponse(
             status_code=200,
-            json_data={"candidates": [{"content": {"parts": [{"text": "Gemini 2.5 Pro response"}]}}]},
+            json_data={"choices": [{"message": {"content": "Gemini 2.5 Pro response"}}]},
         )
 
     monkeypatch.setattr(requests, "post", mock_post)
@@ -34,13 +34,14 @@ def test_gemini_send_success(monkeypatch):
 def test_gemini_multi_key_rotation_on_429(monkeypatch):
     calls = []
 
-    def mock_post(url, *args, **kwargs):
-        calls.append(url)
-        if "gemini-key-1" in url:
+    def mock_post(url, headers, *args, **kwargs):
+        auth = headers.get("Authorization", "")
+        calls.append(auth)
+        if "gemini-key-1" in auth:
             return MockResponse(status_code=429, text="Resource Exhausted / Rate Limit")
         return MockResponse(
             status_code=200,
-            json_data={"candidates": [{"content": {"parts": [{"text": "Recovered using Key 2"}]}}]},
+            json_data={"choices": [{"message": {"content": "Recovered using Key 2"}}]},
         )
 
     monkeypatch.setattr(requests, "post", mock_post)

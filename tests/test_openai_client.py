@@ -1,8 +1,8 @@
-"""Tests for OpenAIClient (TASK-14)."""
+"""Tests for OpenAIClient (TASK-6)."""
 
 import pytest
 import requests
-from agent_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import ProviderError
 from agent_bridge.providers.openai_client import OpenAIClient
 
 
@@ -37,6 +37,6 @@ def test_openai_send_auth_failure(monkeypatch):
 
     monkeypatch.setattr(requests, "post", mock_post)
     client = OpenAIClient()
-    with pytest.raises(AdapterError) as exc_info:
+    with pytest.raises(ProviderError) as exc_info:
         client.send("Hello", api_key="bad-key")
     assert "Authentication failed" in str(exc_info.value)

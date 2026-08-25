@@ -1,39 +1,21 @@
 # Tasks: Agent Bridge
 
-Version: 1.0.0
-Complies with: CONSTITUTION.md v1.0.0, SPECIFICATION.md v1.0.0, PLAN.md v1.0.0
+Version: 1.1.0
+Feature: 001-agent-bridge
 
-## TASK-1: Antigravity Adapter - Contract & Response Shape Handling
-- Branch: `feature/antigravity-adapter`
-- Red Tests: `test_antigravity_adapter.py`
-- Green Implementation: `src/agent_bridge/antigravity_adapter.py`
-- Refactor & Verify
+## Wave 1: Zero-Cost Core & Contract
+- TASK-1: Provider contract & ProviderError (`tests/test_provider_contract.py`)
+- TASK-2: Mock provider with deterministic scripted responses (`tests/test_mock_client.py`)
+- TASK-3: Bridge loop core with `[[BRIDGE_DONE]]` last-line check & 6-round default (`tests/test_bridge_loop.py`)
+- TASK-4: CLI entrypoint with `--provider mock`, `--model`, `--prompt`, `--max-rounds` (`tests/test_cli.py`)
 
-## TASK-2: Antigravity Adapter - Integration Test
-- Branch: `feature/antigravity-adapter`
-- Integration Test: Marked `@pytest.mark.integration`
+## Wave 2: Real Available Providers
+- TASK-5: OpenAI-compatible transport (`tests/test_openai_compatible_transport.py`)
+- TASK-6: OpenAI provider (`tests/test_openai_client.py`)
+- TASK-7: Gemini provider with multi-key rotation (`tests/test_gemini_client.py`)
+- TASK-8: Ollama provider with health-check and connection error diagnostics (`tests/test_ollama_client.py`)
+- TASK-9: Provider factory & startup validation (`tests/test_provider_factory.py`)
 
-## TASK-3: Perplexity Client - Contract & HTTP/JSON Handling
-- Branch: `feature/perplexity-client`
-- Red Tests: `test_perplexity_client.py`
-- Green Implementation: `src/agent_bridge/perplexity_client.py`
-- Refactor & Verify
-
-## TASK-4: Perplexity Client - Integration Test
-- Branch: `feature/perplexity-client`
-- Integration Test: Marked `@pytest.mark.integration`
-
-## TASK-5: Configuration - Environment Loading & Validation
-- Branch: `feature/config`
-- Red Tests: `test_config.py`
-- Green Implementation: `src/agent_bridge/config.py`, `src/agent_bridge/constants.py`
-
-## TASK-6 to TASK-10: Bridge Loop Core (Requirements 1 - 6)
-- Branch: `feature/bridge-loop-core`
-- Red Tests: `test_bridge_loop.py`
-- Green Implementation: `src/agent_bridge/bridge_loop.py`
-
-## TASK-11 & TASK-12: CLI Entrypoint & Documentation
-- Branch: `feature/cli-entrypoint`
-- Red Tests: `test_cli.py`
-- Green Implementation: `src/agent_bridge/cli.py`, `README.md`
+## Wave 3: Interface & Verification
+- TASK-10: Local Web UI Dashboard (`tests/test_ui_server.py`)
+- TASK-11: Documentation update in `README.md` and end-to-end verification

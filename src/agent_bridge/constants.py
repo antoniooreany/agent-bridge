@@ -4,15 +4,17 @@ Avoids magic numbers and hardcoded configuration across all components.
 """
 
 # Default Loop Settings
-DEFAULT_STOP_WORD: str = "ЗАВершено"
-DEFAULT_MAX_ROUNDS: int = 20
+DEFAULT_STOP_WORD: str = "[[BRIDGE_DONE]]"
+DEFAULT_MAX_ROUNDS: int = 6
 DEFAULT_ROUND_DELAY_SECONDS: float = 1.0
 
-# Supported Providers
+# Supported Providers in v1 Scope
 PROVIDER_MOCK: str = "mock"
 PROVIDER_OPENAI: str = "openai"
 PROVIDER_GEMINI: str = "gemini"
 PROVIDER_OLLAMA: str = "ollama"
+
+# Future Extension Providers
 PROVIDER_CLAUDE: str = "claude"
 PROVIDER_PERPLEXITY: str = "perplexity"
 
@@ -21,26 +23,26 @@ SUPPORTED_PROVIDERS = (
     PROVIDER_OPENAI,
     PROVIDER_GEMINI,
     PROVIDER_OLLAMA,
-    PROVIDER_CLAUDE,
-    PROVIDER_PERPLEXITY,
 )
 
 # Default Models per Provider
 DEFAULT_OPENAI_MODEL: str = "gpt-4o"
 DEFAULT_GEMINI_MODEL: str = "gemini-2.5-pro"
 DEFAULT_OLLAMA_MODEL: str = "qwen2.5-coder"
+DEFAULT_MOCK_MODEL: str = "mock-agent-v1"
 DEFAULT_CLAUDE_MODEL: str = "claude-3-7-sonnet-20250219"
 DEFAULT_PERPLEXITY_MODEL: str = "sonar-pro"
-DEFAULT_MOCK_MODEL: str = "mock-agent-v1"
 
 # Endpoints
 OPENAI_API_URL: str = "https://api.openai.com/v1/chat/completions"
+GEMINI_OPENAI_COMPAT_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GEMINI_API_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/models"
 OLLAMA_API_URL: str = "http://localhost:11434/api/chat"
+OLLAMA_OPENAI_COMPAT_URL: str = "http://localhost:11434/v1/chat/completions"
 CLAUDE_API_URL: str = "https://api.anthropic.com/v1/messages"
 PERPLEXITY_API_URL: str = "https://api.perplexity.ai/chat/completions"
 
-# Claude API Version Header
+# Headers & Tokens
 CLAUDE_API_VERSION: str = "2023-06-01"
 DEFAULT_CLAUDE_MAX_TOKENS: int = 4096
 

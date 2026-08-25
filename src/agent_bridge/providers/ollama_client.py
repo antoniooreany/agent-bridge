@@ -1,38 +1,37 @@
 """Ollama Local Inference Client Adapter."""
 
-from typing import Any, Dict, Optional
+from typing import Optional
 import requests
 from agent_bridge.constants import (
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     DEFAULT_OLLAMA_MODEL,
-    HTTP_STATUS_OK,
-    OLLAMA_API_URL,
+    OLLAMA_OPENAI_COMPAT_URL,
 )
-from agent_bridge.exceptions import AdapterError
-
-
-def _extract_content(response_data: Any) -> str:
-    if not isinstance(response_data, dict):
-        raise AdapterError("Ollama API response is not a valid JSON dictionary.")
-
-    message_obj = response_data.get("message", {})
-    content = message_obj.get("content")
-    if not isinstance(content, str):
-        raise AdapterError("Ollama API response missing 'message.content' string.")
-
-    return content
+from agent_bridge.exceptions import ProviderError
+from agent_bridge.providers.openai_compatible_transport import OpenAICompatibleTransport
 
 
 class OllamaClient:
-    """Client for local Ollama daemon (e.g. http://localhost:11434)."""
+    """Client for local Ollama daemon via OpenAI-compatible endpoint."""
 
     def __init__(
         self,
-        api_url: str = OLLAMA_API_URL,
+        api_url: str = OLLAMA_OPENAI_COMPAT_URL,
         timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
     ):
         self._api_url = api_url
         self._timeout_seconds = timeout_seconds
+        self._transport = OpenAICompatibleTransport(base_url=api_url, timeout_seconds=timeout_seconds)
+
+    def check_health(self) -> bool:
+        """Verifies that the local Ollama daemon is reachable."""
+        try:
+            # Check base server
+            base_url = self._api_url.rsplit("/v1", 1)[0]
+            r = requests.get(base_url, timeout=3.0)
+            return r.status_code == 200
+        except Exception:
+            return False
 
     def send(
         self,
@@ -41,36 +40,12 @@ class OllamaClient:
     ) -> str:
         """Sends message to local Ollama daemon and returns response text."""
         chosen_model = model or DEFAULT_OLLAMA_MODEL
-        payload: Dict[str, Any] = {
-            "model": chosen_model,
-            "messages": [{"role": "user", "content": message}],
-            "stream": False,
-        }
-
         try:
-            response = requests.post(
-                self._api_url,
-                json=payload,
-                timeout=self._timeout_seconds,
-            )
-        except requests.ConnectionError as exc:
-            raise AdapterError(
-                f"Could not connect to Ollama daemon at {self._api_url}. "
-                "Ensure Ollama is running (`ollama serve`)."
-            ) from exc
-        except requests.Timeout as exc:
-            raise AdapterError(f"Ollama request timed out: {exc}") from exc
-        except requests.RequestException as exc:
-            raise AdapterError(f"Ollama network communication error: {exc}") from exc
-
-        if response.status_code != HTTP_STATUS_OK:
-            raise AdapterError(
-                f"Ollama error (HTTP {response.status_code}): {response.text}"
-            )
-
-        try:
-            data = response.json()
-        except Exception as exc:
-            raise AdapterError(f"Ollama response could not be parsed as JSON: {exc}") from exc
-
-        return _extract_content(data)
+            return self._transport.send(message=message, model=chosen_model, api_key="ollama")
+        except ProviderError as exc:
+            if "Network error" in str(exc) or "timed out" in str(exc):
+                raise ProviderError(
+                    f"Could not connect to Ollama daemon at {self._api_url}. "
+                    "Ensure Ollama is running (`ollama serve`) and the model is downloaded."
+                ) from exc
+            raise exc
