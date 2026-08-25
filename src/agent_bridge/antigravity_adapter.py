@@ -1,7 +1,7 @@
 """Antigravity CLI Adapter."""
 
 from typing import Any, Callable, Optional
-from origin_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import AdapterError
 
 
 def _default_runner(message: str) -> Any:

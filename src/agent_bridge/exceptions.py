@@ -1,8 +1,8 @@
-"""Origin Bridge exceptions."""
+"""Agent Bridge exceptions."""
 
 
 class BridgeError(Exception):
-    """Base exception for all Origin Bridge errors."""
+    """Base exception for all Agent Bridge errors."""
     pass
 
 

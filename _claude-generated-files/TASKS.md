@@ -1,4 +1,4 @@
-# Задачи: Origin Bridge
+# Задачи: Agent Bridge
 
 Версия: 1.0.0
 Соответствует: CONSTITUTION.md v1.0.0, SPECIFICATION.md v1.0.0, PLAN.md v1.0.0

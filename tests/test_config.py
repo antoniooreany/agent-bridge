@@ -2,14 +2,14 @@
 
 import os
 import pytest
-from origin_bridge.config import BridgeConfig
-from origin_bridge.constants import (
+from agent_bridge.config import BridgeConfig
+from agent_bridge.constants import (
     DEFAULT_MAX_ROUNDS,
     DEFAULT_PERPLEXITY_MODEL,
     DEFAULT_ROUND_DELAY_SECONDS,
     DEFAULT_STOP_WORD,
 )
-from origin_bridge.exceptions import ConfigError
+from agent_bridge.exceptions import ConfigError
 
 
 def test_missing_api_key_raises_config_error_at_load_time(monkeypatch):

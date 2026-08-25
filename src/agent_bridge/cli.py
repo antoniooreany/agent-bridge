@@ -1,14 +1,14 @@
-"""Command Line Interface for Origin Bridge."""
+"""Command Line Interface for Agent Bridge."""
 
 import argparse
 import sys
 from typing import List, Optional
-from origin_bridge.antigravity_adapter import AntigravityAdapter
-from origin_bridge.bridge_loop import BridgeLoop, LoopResult
-from origin_bridge.config import BridgeConfig
-from origin_bridge.constants import LOG_PREVIEW_LIMIT
-from origin_bridge.exceptions import BridgeError
-from origin_bridge.perplexity_client import PerplexityClient
+from agent_bridge.antigravity_adapter import AntigravityAdapter
+from agent_bridge.bridge_loop import BridgeLoop, LoopResult
+from agent_bridge.config import BridgeConfig
+from agent_bridge.constants import LOG_PREVIEW_LIMIT
+from agent_bridge.exceptions import BridgeError
+from agent_bridge.perplexity_client import PerplexityClient
 
 
 def _create_progress_logger():
@@ -34,7 +34,7 @@ def _create_progress_logger():
 def main(argv: Optional[List[str]] = None) -> int:
     """Main CLI entrypoint."""
     parser = argparse.ArgumentParser(
-        description="Origin Bridge: Automated bi-directional loop between Antigravity CLI and Perplexity API."
+        description="Agent Bridge: Automated bi-directional loop between Antigravity CLI and Perplexity API."
     )
     parser.add_argument(
         "--prompt",
@@ -108,7 +108,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
 
     print("=" * 60)
-    print("Origin Bridge: Initiating autonomous interaction loop")
+    print("Agent Bridge: Initiating autonomous interaction loop")
     print(f"  Starting Party: {args.first_turn.upper()}")
     print(f"  Stop Word: {stop_word}")
     print(f"  Max Rounds: {max_rounds}")

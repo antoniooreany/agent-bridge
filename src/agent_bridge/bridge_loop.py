@@ -3,12 +3,12 @@
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, List, Optional, Tuple
-from origin_bridge.constants import (
+from agent_bridge.constants import (
     DEFAULT_MAX_ROUNDS,
     DEFAULT_ROUND_DELAY_SECONDS,
     DEFAULT_STOP_WORD,
 )
-from origin_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import AdapterError
 
 
 @dataclass(frozen=True)

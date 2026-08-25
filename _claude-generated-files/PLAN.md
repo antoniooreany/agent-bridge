@@ -1,4 +1,4 @@
-# План: Origin Bridge
+# План: Agent Bridge
 
 Версия: 1.0.0
 Соответствует: CONSTITUTION.md v1.0.0, SPECIFICATION.md v1.0.0 (утверждена, раздел 9)

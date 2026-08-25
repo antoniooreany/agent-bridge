@@ -1,7 +1,7 @@
 """Tests for CLI entrypoint (TASK-11)."""
 
 import pytest
-from origin_bridge.cli import main
+from agent_bridge.cli import main
 
 
 def test_cli_prints_error_when_api_key_missing(monkeypatch, capsys):
@@ -15,8 +15,8 @@ def test_cli_prints_error_when_api_key_missing(monkeypatch, capsys):
 def test_cli_prints_progress_and_final_result_on_stop_word(monkeypatch, capsys):
     monkeypatch.setenv("PERPLEXITY_API_KEY", "mock-key")
 
-    from origin_bridge.antigravity_adapter import AntigravityAdapter
-    from origin_bridge.perplexity_client import PerplexityClient
+    from agent_bridge.antigravity_adapter import AntigravityAdapter
+    from agent_bridge.perplexity_client import PerplexityClient
 
     monkeypatch.setattr(
         AntigravityAdapter,
@@ -35,7 +35,7 @@ def test_cli_prints_progress_and_final_result_on_stop_word(monkeypatch, capsys):
 def test_cli_handles_adapter_error_gracefully(monkeypatch, capsys):
     monkeypatch.setenv("PERPLEXITY_API_KEY", "mock-key")
 
-    from origin_bridge.antigravity_adapter import AntigravityAdapter
+    from agent_bridge.antigravity_adapter import AntigravityAdapter
 
     def mock_fail(self, msg):
         raise RuntimeError("Crash in subprocess")

@@ -1,8 +1,8 @@
 """Tests for AntigravityAdapter (TASK-1 & TASK-2)."""
 
 import pytest
-from origin_bridge.antigravity_adapter import AntigravityAdapter
-from origin_bridge.exceptions import AdapterError
+from agent_bridge.antigravity_adapter import AntigravityAdapter
+from agent_bridge.exceptions import AdapterError
 
 
 class MockResponseWithText:

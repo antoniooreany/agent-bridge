@@ -1,4 +1,4 @@
-# Specification: Origin Bridge
+# Specification: Agent Bridge
 
 Version: 1.0.0
 Status: Approved
