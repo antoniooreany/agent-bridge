@@ -1,6 +1,5 @@
-"""Tests for configuration loading (TASK-5)."""
+"""Tests for configuration loading (TASK-5 & TASK-17)."""
 
-import os
 import pytest
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
@@ -8,11 +7,14 @@ from agent_bridge.constants import (
     DEFAULT_PERPLEXITY_MODEL,
     DEFAULT_ROUND_DELAY_SECONDS,
     DEFAULT_STOP_WORD,
+    PROVIDER_MOCK,
+    PROVIDER_PERPLEXITY,
 )
 from agent_bridge.exceptions import ConfigError
 
 
-def test_missing_api_key_raises_config_error_at_load_time(monkeypatch):
+def test_missing_api_key_raises_config_error_when_provider_requires_key(monkeypatch):
+    monkeypatch.setenv("BRIDGE_PROVIDER", "perplexity")
     monkeypatch.delenv("PERPLEXITY_API_KEY", raising=False)
     with pytest.raises(ConfigError) as exc_info:
         BridgeConfig.load_from_env()

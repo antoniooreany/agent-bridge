@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Bridge Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --primary: #38bdf8;
+      --primary-hover: #0284c7;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: #334155;
+      --success: #4ade80;
+      --error: #f87171;
+      --badge: #6366f1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding: 24px; min-height: 100vh; display: flex; flex-direction: column; gap: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    header h1 { font-size: 1.5rem; color: var(--primary); display: flex; align-items: center; gap: 8px; }
+    .status-badge { font-size: 0.85rem; padding: 4px 10px; border-radius: 9999px; background: #334155; }
+    .status-badge.running { background: #065f46; color: #6ee7b7; }
+    
+    .layout { display: grid; grid-template-columns: 340px 1fr; gap: 20px; flex: 1; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    
+    .panel { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .panel h2 { font-size: 1.1rem; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 0.85rem; color: var(--text-muted); font-weight: 500; }
+    input, select, textarea { background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; outline: none; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    textarea { resize: vertical; min-height: 90px; }
+    
+    .btn-group { display: flex; gap: 10px; margin-top: 8px; }
+    button { cursor: pointer; font-weight: 600; padding: 10px 16px; border-radius: 6px; border: none; font-size: 0.95rem; transition: 0.2s; flex: 1; }
+    .btn-primary { background: var(--primary); color: #0f172a; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger { background: var(--error); color: #0f172a; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    .chat-container { display: flex; flex-direction: column; height: 620px; }
+    .messages-stream { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 12px; background: #0b1120; border-radius: 8px; border: 1px solid var(--border); }
+    
+    .msg-card { padding: 14px; border-radius: 8px; max-width: 90%; font-size: 0.92rem; line-height: 1.45; word-break: break-word; white-space: pre-wrap; }
+    .msg-card.antigravity { align-self: flex-start; background: #1e293b; border-left: 4px solid #38bdf8; }
+    .msg-card.ai { align-self: flex-end; background: #2e1065; border-right: 4px solid #a855f7; }
+    .msg-header { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .msg-badge { font-weight: bold; text-transform: uppercase; }
+    
+    .banner { padding: 12px; border-radius: 8px; font-size: 0.9rem; text-align: center; font-weight: 600; }
+    .banner.success { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
+    .banner.error { background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🌉 Agent Bridge Dashboard</h1>
+    <div id="statusBadge" class="status-badge">Idle</div>
+  </header>
+
+  <div class="layout">
+    <!-- Controls Panel -->
+    <div class="panel">
+      <h2>⚙ Configuration</h2>
+
+      <div class="form-group">
+        <label>AI Provider Backend</label>
+        <select id="providerSelect" onchange="onProviderChange()">
+          <option value="mock">Mock (Local Offline Simulation)</option>
+          <option value="gemini">Google Gemini (Multi-Key Rotation)</option>
+          <option value="openai">OpenAI (ChatGPT)</option>
+          <option value="ollama">Ollama (Local Models)</option>
+          <option value="claude">Anthropic (Claude)</option>
+          <option value="perplexity">Perplexity AI</option>
+        </select>
+      </div>
+
+      <div class="form-group" id="modelGroup">
+        <label>Model</label>
+        <input type="text" id="modelInput" value="mock-agent-v1" placeholder="e.g. gemini-2.5-pro, gpt-4o, qwen2.5-coder">
+      </div>
+
+      <div class="form-group" id="geminiKeysGroup" style="display:none;">
+        <label>Gemini API Keys (comma-separated for rotation)</label>
+        <textarea id="geminiKeysInput" placeholder="key1, key2, key3, key4"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Stop Word (Exact Case-Sensitive)</label>
+        <input type="text" id="stopWordInput" value="ЗАВершено">
+      </div>
+
+      <div class="form-group">
+        <label>Max Rounds</label>
+        <input type="number" id="maxRoundsInput" value="20" min="1" max="100">
+      </div>
+
+      <div class="form-group">
+        <label>Initial Prompt</label>
+        <textarea id="promptInput" placeholder="Type your initial task or instruction..."></textarea>
+      </div>
+
+      <div class="btn-group">
+        <button id="startBtn" class="btn-primary" onclick="startBridge()">▶ Start Bridge</button>
+        <button id="stopBtn" class="btn-danger" onclick="stopBridge()" disabled>⏹ Stop</button>
+      </div>
+    </div>
+
+    <!-- Live Stream Panel -->
+    <div class="panel chat-container">
+      <h2>📡 Live Bi-Directional Stream</h2>
+      <div id="messagesStream" class="messages-stream">
+        <div style="text-align: center; color: var(--text-muted); margin-top: 40px;">
+          Select a provider, enter a prompt, and click <strong>Start Bridge</strong> to watch the autonomous conversation.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let pollInterval = null;
+    let nextEventIdx = 0;
+
+    const defaultModels = {
+      mock: "mock-agent-v1",
+      gemini: "gemini-2.5-pro",
+      openai: "gpt-4o",
+      ollama: "qwen2.5-coder",
+      claude: "claude-3-7-sonnet-20250219",
+      perplexity: "sonar-pro"
+    };
+
+    function onProviderChange() {
+      const p = document.getElementById("providerSelect").value;
+      document.getElementById("modelInput").value = defaultModels[p] || "";
+      document.getElementById("geminiKeysGroup").style.display = p === "gemini" ? "flex" : "none";
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        if (data.detected_providers.gemini) {
+          document.getElementById("providerSelect").value = "gemini";
+          onProviderChange();
+        }
+      } catch (e) {}
+    }
+
+    async function startBridge() {
+      const prompt = document.getElementById("promptInput").value.trim();
+      if (!prompt) {
+        alert("Please enter an initial prompt.");
+        return;
+      }
+
+      const payload = {
+        prompt: prompt,
+        provider: document.getElementById("providerSelect").value,
+        model: document.getElementById("modelInput").value.trim(),
+        gemini_keys: document.getElementById("geminiKeysInput").value.trim(),
+        stop_word: document.getElementById("stopWordInput").value.trim(),
+        max_rounds: parseInt(document.getElementById("maxRoundsInput").value),
+        first_turn: "antigravity"
+      };
+
+      document.getElementById("startBtn").disabled = true;
+      document.getElementById("stopBtn").disabled = false;
+      document.getElementById("messagesStream").innerHTML = "";
+      document.getElementById("statusBadge").className = "status-badge running";
+      document.getElementById("statusBadge").innerText = "Running";
+      nextEventIdx = 0;
+
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.error) {
+          alert("Error starting bridge: " + data.error);
+          resetControls();
+          return;
+        }
+        pollInterval = setInterval(fetchEvents, 800);
+      } catch (err) {
+        alert("Failed to reach server: " + err);
+        resetControls();
+      }
+    }
+
+    async function stopBridge() {
+      await fetch("/api/stop", { method: "POST" });
+    }
+
+    async function fetchEvents() {
+      try {
+        const res = await fetch(`/api/events?since=${nextEventIdx}`);
+        const data = await res.json();
+        nextEventIdx = data.next_idx;
+
+        const stream = document.getElementById("messagesStream");
+
+        for (const ev of data.events) {
+          if (ev.type === "round") {
+            const card = document.createElement("div");
+            const isAgy = ev.party === "antigravity";
+            card.className = `msg-card ${isAgy ? "antigravity" : "ai"}`;
+            card.innerHTML = `
+              <div class="msg-header">
+                <span class="msg-badge">${isAgy ? "ANTIGRAVITY CLI" : "AI PROVIDER"}</span>
+                <span>Round ${ev.round}</span>
+              </div>
+              <div>${escapeHtml(ev.received)}</div>
+            `;
+            stream.appendChild(card);
+            stream.scrollTop = stream.scrollHeight;
+          } else if (ev.type === "finished") {
+            const banner = document.createElement("div");
+            banner.className = `banner ${ev.stopped_by_stop_word ? "success" : "error"}`;
+            banner.innerText = ev.stopped_by_stop_word 
+              ? `✅ Completed: Stop word detected in Round ${ev.total_rounds}`
+              : `⚠️ Halted: Max rounds limit reached (${ev.total_rounds})`;
+            stream.appendChild(banner);
+            stream.scrollTop = stream.scrollHeight;
+          } else if (ev.type === "error") {
+            const banner = document.createElement("div");
+            banner.className = "banner error";
+            banner.innerText = `❌ Error: ${ev.message}`;
+            stream.appendChild(banner);
+            stream.scrollTop = stream.scrollHeight;
+          }
+        }
+
+        if (!data.running) {
+          clearInterval(pollInterval);
+          resetControls();
+        }
+      } catch (err) {}
+    }
+
+    function resetControls() {
+      document.getElementById("startBtn").disabled = false;
+      document.getElementById("stopBtn").disabled = true;
+      document.getElementById("statusBadge").className = "status-badge";
+      document.getElementById("statusBadge").innerText = "Idle";
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    loadStatus();
+  </script>
+</body>
+</html>

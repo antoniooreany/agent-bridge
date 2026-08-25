@@ -2,13 +2,19 @@
 
 import argparse
 import sys
+import webbrowser
 from typing import List, Optional
 from agent_bridge.antigravity_adapter import AntigravityAdapter
 from agent_bridge.bridge_loop import BridgeLoop, LoopResult
 from agent_bridge.config import BridgeConfig
-from agent_bridge.constants import LOG_PREVIEW_LIMIT
+from agent_bridge.constants import (
+    DEFAULT_UI_HOST,
+    DEFAULT_UI_PORT,
+    LOG_PREVIEW_LIMIT,
+    SUPPORTED_PROVIDERS,
+)
 from agent_bridge.exceptions import BridgeError
-from agent_bridge.perplexity_client import PerplexityClient
+from agent_bridge.providers.factory import ProviderFactory
 
 
 def _create_progress_logger():
@@ -34,73 +40,123 @@ def _create_progress_logger():
 def main(argv: Optional[List[str]] = None) -> int:
     """Main CLI entrypoint."""
     parser = argparse.ArgumentParser(
-        description="Agent Bridge: Automated bi-directional loop between Antigravity CLI and Perplexity API."
+        description="Agent Bridge: Automated bi-directional loop between Antigravity CLI and external AI providers."
     )
     parser.add_argument(
         "--prompt",
         "-p",
-        required=True,
         help="Initial prompt to start the conversation.",
+    )
+    parser.add_argument(
+        "--provider",
+        choices=list(SUPPORTED_PROVIDERS),
+        help="AI Provider backend: mock, openai, gemini, ollama, claude, perplexity.",
+    )
+    parser.add_argument(
+        "--model",
+        "-m",
+        help="Model name to use (e.g. gpt-4o, gemini-2.5-pro, qwen2.5-coder, claude-3-7-sonnet-20250219).",
+    )
+    parser.add_argument(
+        "--gemini-keys",
+        help="Comma-separated list of Google Gemini API keys for automatic round-robin rotation.",
     )
     parser.add_argument(
         "--first-turn",
         "-f",
-        choices=["antigravity", "perplexity"],
+        choices=["antigravity", "ai"],
         default="antigravity",
         help="Which side processes the initial prompt first (default: antigravity).",
     )
     parser.add_argument(
         "--stop-word",
         "-s",
-        help="Exact case-sensitive stop token that signals completion (default: from config/ЗАВершено).",
+        help="Exact case-sensitive stop token that signals completion (default: ЗАВершено).",
     )
     parser.add_argument(
         "--max-rounds",
-        "-m",
         type=int,
         help="Maximum number of conversation rounds before emergency halt (default: 20).",
-    )
-    parser.add_argument(
-        "--model",
-        help="Perplexity model to use (default: sonar-pro).",
     )
     parser.add_argument(
         "--delay",
         type=float,
         help="Delay in seconds between rounds (default: 1.0).",
     )
+    parser.add_argument(
+        "--ui",
+        action="store_true",
+        help="Launch the interactive Web Dashboard UI.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_UI_PORT,
+        help=f"Port for Web UI Dashboard (default: {DEFAULT_UI_PORT}).",
+    )
 
     args = parser.parse_args(argv)
 
+    # Launch Web UI if --ui flag specified
+    if args.ui:
+        from agent_bridge.ui.server import start_ui_server
+        print(f"Starting Agent Bridge Web Dashboard on http://{DEFAULT_UI_HOST}:{args.port}...")
+        try:
+            webbrowser.open(f"http://{DEFAULT_UI_HOST}:{args.port}")
+        except Exception:
+            pass
+        start_ui_server(host=DEFAULT_UI_HOST, port=args.port)
+        return 0
+
+    if not args.prompt:
+        parser.print_help()
+        print("\nError: --prompt (-p) is required when not running with --ui.", file=sys.stderr)
+        return 1
+
     try:
-        config = BridgeConfig.load_from_env()
+        base_config = BridgeConfig.load_from_env()
     except BridgeError as exc:
         print(f"Configuration Error: {exc}", file=sys.stderr)
         return 1
 
-    stop_word = args.stop_word or config.stop_word
-    max_rounds = args.max_rounds or config.max_rounds
-    round_delay = args.delay if args.delay is not None else config.round_delay_seconds
-    model = args.model or config.model
+    # Override config with explicit CLI flags
+    provider = args.provider or base_config.provider
+    stop_word = args.stop_word or base_config.stop_word
+    max_rounds = args.max_rounds or base_config.max_rounds
+    round_delay = args.delay if args.delay is not None else base_config.round_delay_seconds
+    model = args.model or base_config.model
+
+    gemini_keys = (
+        [k.strip() for k in args.gemini_keys.split(",") if k.strip()]
+        if args.gemini_keys
+        else base_config.gemini_api_keys
+    )
+
+    config = BridgeConfig(
+        provider=provider,
+        model=model,
+        stop_word=stop_word,
+        max_rounds=max_rounds,
+        round_delay_seconds=round_delay,
+        openai_api_key=base_config.openai_api_key,
+        gemini_api_keys=gemini_keys,
+        anthropic_api_key=base_config.anthropic_api_key,
+        perplexity_api_key=base_config.perplexity_api_key,
+        ollama_url=base_config.ollama_url,
+    )
+
+    try:
+        provider_adapter = ProviderFactory.create(config)
+    except BridgeError as exc:
+        print(f"Provider Configuration Error: {exc}", file=sys.stderr)
+        return 1
 
     antigravity_adapter = AntigravityAdapter()
-    perplexity_client = PerplexityClient(timeout_seconds=config.timeout_seconds)
-
-    # Wrap perplexity client to conform to adapter interface
-    class PerplexityAdapterWrapper:
-        def send(self, message: str) -> str:
-            return perplexity_client.send(
-                message=message,
-                api_key=config.api_key,
-                model=model,
-            )
-
-    perplexity_adapter = PerplexityAdapterWrapper()
     progress_logger = _create_progress_logger()
 
     loop = BridgeLoop(
         antigravity_adapter=antigravity_adapter,
-        perplexity_adapter=perplexity_adapter,
+        perplexity_adapter=provider_adapter,
         stop_word=stop_word,
         max_rounds=max_rounds,
         round_delay_seconds=round_delay,
@@ -108,16 +164,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
 
     print("=" * 60)
-    print("Agent Bridge: Initiating autonomous interaction loop")
+    print(f"Agent Bridge: Initiating autonomous interaction loop")
+    print(f"  AI Provider:    {provider.upper()} ({config.get_effective_model()})")
     print(f"  Starting Party: {args.first_turn.upper()}")
-    print(f"  Stop Word: {stop_word}")
-    print(f"  Max Rounds: {max_rounds}")
+    print(f"  Stop Word:      {stop_word}")
+    print(f"  Max Rounds:     {max_rounds}")
     print("=" * 60)
+
+    first_turn = "antigravity" if args.first_turn == "antigravity" else "perplexity"
 
     try:
         result: LoopResult = loop.run(
             initial_prompt=args.prompt,
-            first_turn=args.first_turn,
+            first_turn=first_turn,
         )
     except BridgeError as exc:
         print(f"\nBridge Execution Error: {exc}", file=sys.stderr)
