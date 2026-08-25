@@ -17,9 +17,16 @@ dev = [
     "pytest>=7.4.0",
 ]
 
+[project.scripts]
+agent-bridge = "agent_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "src"]
 markers = [
     "integration: mark test as an integration test",
 ]
+

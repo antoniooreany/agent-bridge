@@ -4,6 +4,16 @@ import argparse
 import sys
 import webbrowser
 from typing import List, Optional
+
+if sys.platform == "win32":
+    try:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 from agent_bridge.antigravity_adapter import AntigravityAdapter
 from agent_bridge.bridge_loop import BridgeLoop, LoopResult
 from agent_bridge.config import BridgeConfig
@@ -151,8 +161,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Provider Configuration Error: {exc}", file=sys.stderr)
         return 1
 
-    antigravity_adapter = AntigravityAdapter()
+    if provider == "mock":
+        def _mock_agy_runner(msg: str) -> str:
+            return (
+                f"[Antigravity CLI] Received prompt: '{msg[:40]}...'. "
+                "Performing read-only project audit."
+            )
+        antigravity_adapter = AntigravityAdapter(runner=_mock_agy_runner)
+    else:
+        antigravity_adapter = AntigravityAdapter()
+
     progress_logger = _create_progress_logger()
+
 
     loop = BridgeLoop(
         antigravity_adapter=antigravity_adapter,
