@@ -1,18 +1,13 @@
 """Provider Factory for instantiating AI clients as unified adapters."""
 
-from typing import Any
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
-    PROVIDER_CLAUDE,
     PROVIDER_GEMINI,
     PROVIDER_MOCK,
     PROVIDER_OLLAMA,
     PROVIDER_OPENAI,
-    PROVIDER_PERPLEXITY,
 )
 from agent_bridge.exceptions import ConfigError
-from agent_bridge.perplexity_client import PerplexityClient
-from agent_bridge.providers.claude_client import ClaudeClient
 from agent_bridge.providers.gemini_client import GeminiClient
 from agent_bridge.providers.mock_client import MockClient
 from agent_bridge.providers.ollama_client import OllamaClient
@@ -43,7 +38,7 @@ class ProviderFactory:
 
         if provider == PROVIDER_OPENAI:
             if not config.openai_api_key:
-                raise ConfigError("OpenAI API key is missing.")
+                raise ConfigError("Environment variable OPENAI_API_KEY is required for openai provider.")
             client = OpenAIClient(timeout_seconds=config.timeout_seconds)
             return UnifiedProviderAdapter(
                 lambda msg: client.send(msg, api_key=config.openai_api_key, model=effective_model)
@@ -51,32 +46,16 @@ class ProviderFactory:
 
         if provider == PROVIDER_GEMINI:
             if not config.gemini_api_keys:
-                raise ConfigError("Gemini API keys are missing.")
+                raise ConfigError("Environment variable GEMINI_API_KEY or GEMINI_API_KEYS is required for gemini provider.")
             client = GeminiClient(api_keys=config.gemini_api_keys, timeout_seconds=config.timeout_seconds)
             return UnifiedProviderAdapter(
                 lambda msg: client.send(msg, model=effective_model)
             )
 
         if provider == PROVIDER_OLLAMA:
-            client = OllamaClient(api_url=config.ollama_url, timeout_seconds=config.timeout_seconds)
+            client = OllamaClient(timeout_seconds=config.timeout_seconds)
             return UnifiedProviderAdapter(
                 lambda msg: client.send(msg, model=effective_model)
             )
 
-        if provider == PROVIDER_CLAUDE:
-            if not config.anthropic_api_key:
-                raise ConfigError("Anthropic API key is missing.")
-            client = ClaudeClient(timeout_seconds=config.timeout_seconds)
-            return UnifiedProviderAdapter(
-                lambda msg: client.send(msg, api_key=config.anthropic_api_key, model=effective_model)
-            )
-
-        if provider == PROVIDER_PERPLEXITY:
-            if not config.perplexity_api_key:
-                raise ConfigError("Perplexity API key is missing.")
-            client = PerplexityClient(timeout_seconds=config.timeout_seconds)
-            return UnifiedProviderAdapter(
-                lambda msg: client.send(msg, api_key=config.perplexity_api_key, model=effective_model)
-            )
-
-        raise ConfigError(f"Unsupported provider: {provider}")
+        raise ConfigError(f"Unsupported provider in v1 scope: '{provider}'")

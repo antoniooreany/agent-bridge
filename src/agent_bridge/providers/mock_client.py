@@ -29,7 +29,7 @@ class MockClient:
 
         if self._current_call_count >= self._auto_stop_round:
             return (
-                f"[MockAI:{self._model}] Task verification complete and all constraints met. "
+                f"[MockAI:{self._model}] Task verification complete and all constraints met.\n"
                 f"{self._stop_word}"
             )
 

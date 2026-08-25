@@ -1,4 +1,4 @@
-"""Agent Bridge exceptions."""
+"""Agent Bridge exceptions hierarchy."""
 
 
 class BridgeError(Exception):
@@ -7,7 +7,12 @@ class BridgeError(Exception):
 
 
 class AdapterError(BridgeError):
-    """Raised when an external tool adapter encounters a communication, parsing, or execution error."""
+    """Raised when an external tool adapter encounters a communication or execution error."""
+    pass
+
+
+class ProviderError(AdapterError):
+    """Raised when an external AI provider fails (auth, quota, network, invalid shape)."""
     pass
 
 

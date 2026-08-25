@@ -1,13 +1,13 @@
-"""Tests for MockClient (TASK-13)."""
+"""Tests for MockClient (TASK-2)."""
 
 from agent_bridge.constants import DEFAULT_STOP_WORD
 from agent_bridge.providers.mock_client import MockClient
 
 
 def test_mock_client_returns_configured_responses():
-    client = MockClient(responses=["Mock reply 1", f"Mock final {DEFAULT_STOP_WORD}"])
+    client = MockClient(responses=["Mock reply 1", f"Mock final\n{DEFAULT_STOP_WORD}"])
     assert client.send("Hello") == "Mock reply 1"
-    assert client.send("Continue") == f"Mock final {DEFAULT_STOP_WORD}"
+    assert client.send("Continue") == f"Mock final\n{DEFAULT_STOP_WORD}"
 
 
 def test_mock_client_auto_generates_and_terminates():
