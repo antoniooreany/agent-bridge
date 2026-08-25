@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+*.class
+*.so
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+.env.local
+*.secret
+.vscode/
+.idea/
