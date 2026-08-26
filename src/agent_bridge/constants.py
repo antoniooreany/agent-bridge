@@ -1,4 +1,4 @@
-"""Constants and default configuration parameters for Agent Bridge."""
+"""Constants, default parameters, and verified models catalog for Agent Bridge."""
 
 # Provider identifiers
 PROVIDER_MOCK = "mock"
@@ -24,6 +24,63 @@ SUPPORTED_PROVIDERS = (
     PROVIDER_PERPLEXITY,
     PROVIDER_CLAUDE,
 )
+
+# Verified & Guaranteed Model Catalog per Provider
+PROVIDER_MODELS_CATALOG = {
+    PROVIDER_GEMINI: [
+        {"id": "gemini-3.1-pro-preview", "name": "Gemini 3.1 Pro Preview (Latest & Recommended)"},
+        {"id": "gemini-3-flash-preview", "name": "Gemini 3 Flash Preview (High Speed)"},
+        {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash (Fast & Stable)"},
+        {"id": "gemini-1.5-pro", "name": "Gemini 1.5 Pro (2M Context Window)"},
+        {"id": "gemini-1.5-flash", "name": "Gemini 1.5 Flash (Lightweight)"},
+    ],
+    PROVIDER_OPENAI: [
+        {"id": "gpt-4o", "name": "GPT-4o (Flagship Omni)"},
+        {"id": "gpt-4o-mini", "name": "GPT-4o Mini (Fast & Cost-Efficient)"},
+        {"id": "o1", "name": "o1 (Deep Reasoning & Complex Math)"},
+        {"id": "o3-mini", "name": "o3-mini (High-Speed Reasoning)"},
+    ],
+    PROVIDER_GROK: [
+        {"id": "grok-2-latest", "name": "Grok 2 Latest (Flagship xAI)"},
+        {"id": "grok-2", "name": "Grok 2 (Standard)"},
+        {"id": "grok-beta", "name": "Grok Beta"},
+        {"id": "grok-vision-beta", "name": "Grok Vision Beta"},
+    ],
+    PROVIDER_DEEPSEEK: [
+        {"id": "deepseek-chat", "name": "DeepSeek-V3 (Chat & Coding)"},
+        {"id": "deepseek-reasoner", "name": "DeepSeek-R1 (Deep Thought / CoT)"},
+    ],
+    PROVIDER_OPENROUTER: [
+        {"id": "anthropic/claude-3.7-sonnet", "name": "Claude 3.7 Sonnet (Hybrid Reasoning)"},
+        {"id": "anthropic/claude-3.5-sonnet", "name": "Claude 3.5 Sonnet (v2)"},
+        {"id": "deepseek/deepseek-r1", "name": "DeepSeek R1 (via OpenRouter)"},
+        {"id": "meta-llama/llama-3.3-70b-instruct", "name": "Llama 3.3 70B Instruct"},
+        {"id": "google/gemini-2.5-flash", "name": "Gemini 2.5 Flash (via OpenRouter)"},
+    ],
+    PROVIDER_MISTRAL: [
+        {"id": "codestral-latest", "name": "Codestral Latest (Code Specialization)"},
+        {"id": "mistral-large-latest", "name": "Mistral Large 2 (Flagship)"},
+        {"id": "mistral-small-latest", "name": "Mistral Small (Fast)"},
+    ],
+    PROVIDER_CLAUDE: [
+        {"id": "claude-3-7-sonnet-20250219", "name": "Claude 3.7 Sonnet (Latest)"},
+        {"id": "claude-3-5-sonnet-20241022", "name": "Claude 3.5 Sonnet v2"},
+        {"id": "claude-3-5-haiku-20241022", "name": "Claude 3.5 Haiku"},
+    ],
+    PROVIDER_PERPLEXITY: [
+        {"id": "sonar-pro", "name": "Sonar Pro (Search & Reasoning)"},
+        {"id": "sonar", "name": "Sonar (Fast Search)"},
+        {"id": "sonar-reasoning-pro", "name": "Sonar Reasoning Pro"},
+    ],
+    PROVIDER_OLLAMA: [
+        {"id": "qwen2.5-coder", "name": "Qwen 2.5 Coder (Recommended for Code)"},
+        {"id": "llama3.3", "name": "Llama 3.3 (General Purpose)"},
+        {"id": "deepseek-r1", "name": "DeepSeek R1 (Local Reasoning)"},
+    ],
+    PROVIDER_MOCK: [
+        {"id": "mock-agent-v1", "name": "Mock Agent v1 (Offline Simulation)"},
+    ],
+}
 
 # API Endpoints
 OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"

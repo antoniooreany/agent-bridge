@@ -1,4 +1,4 @@
-"""Lightweight Web UI Server for Agent Bridge with CLI Pool & Extended AI Providers."""
+"""Lightweight Web UI Server for Agent Bridge with Models Catalog & Extended Providers."""
 
 from datetime import datetime
 import json
@@ -20,6 +20,7 @@ from agent_bridge.constants import (
     HTTP_STATUS_NOT_FOUND,
     HTTP_STATUS_OK,
     PROVIDER_MOCK,
+    PROVIDER_MODELS_CATALOG,
     SUPPORTED_PROVIDERS,
 )
 from agent_bridge.providers.factory import ProviderFactory
@@ -82,6 +83,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 "detected_clis": detected_clis,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
                 "supported_providers": list(SUPPORTED_PROVIDERS),
+                "models_catalog": PROVIDER_MODELS_CATALOG,
                 "default_models": {
                     "gemini": env_config.get_effective_model() if env_config.provider == "gemini" else (os.environ.get("GEMINI_MODEL") or "gemini-3.1-pro-preview"),
                     "openai": os.environ.get("OPENAI_MODEL") or "gpt-4o",
