@@ -215,7 +215,7 @@
 
       <div class="form-group">
         <label>Model Name</label>
-        <input type="text" id="modelInput" value="gemini-2.5-pro">
+        <input type="text" id="modelInput" value="gemini-3.1-pro-preview">
       </div>
 
       <div class="form-group">
@@ -301,7 +301,7 @@
     const recordedEvents = [];
 
     const defaultModels = {
-      gemini: "gemini-2.5-pro",
+      gemini: "gemini-3.1-pro-preview",
       openai: "gpt-4o",
       grok: "grok-2-latest",
       deepseek: "deepseek-chat",
@@ -415,6 +415,14 @@
         updateBadge("cliClaudeStatus", clis.claude);
         updateBadge("cliCopilotStatus", clis.copilot);
         updateBadge("cliAiderStatus", clis.aider);
+
+        if (data.default_models) {
+          Object.assign(defaultModels, data.default_models);
+          const currP = document.getElementById("providerSelect").value;
+          if (defaultModels[currP] && (!hadSavedState || document.getElementById("modelInput").value.includes("2.5-pro"))) {
+            document.getElementById("modelInput").value = defaultModels[currP];
+          }
+        }
 
         const det = data.detected_providers || {};
         updateBadge("geminiEnvStatus", det.gemini, `${data.gemini_keys_count} key(s)`);
