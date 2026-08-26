@@ -1,8 +1,9 @@
-"""Base class and common utilities for CLI execution runners with live heartbeat streaming."""
+"""Base class and common utilities for CLI execution runners with ConPTY/PTY terminal emulation."""
 
 from datetime import datetime
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -11,52 +12,137 @@ import time
 from typing import Callable, List, Optional
 from agent_bridge.exceptions import AdapterError
 
-# Windows process creation flags
+# Try importing winpty for Windows Pseudo-Terminal (ConPTY) support
+try:
+    import winpty
+    HAS_WINPTY = True
+except ImportError:
+    HAS_WINPTY = False
+
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
+def strip_ansi_codes(text: str) -> str:
+    """Removes ANSI escape codes and terminal cursor manipulation sequences."""
+    ansi_regex = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+    cleaned = ansi_regex.sub("", text)
+    # Remove terminal bell and carriage return remnants
+    cleaned = cleaned.replace("\x07", "").replace("\r", "")
+    return cleaned
+
+
+def is_mcp_or_noise_line(line: str) -> bool:
+    """Filters out raw MCP server initialization banners from terminal output."""
+    stripped = line.strip()
+    if not stripped:
+        return True
+    if stripped.startswith("0;npm") or stripped.startswith("npm exec") or "exec @modelcontextprotocol" in stripped:
+        return True
+    if stripped.startswith("0;C:\\WINDOWS") or stripped.startswith("0;cmd.exe"):
+        return True
+    return False
+
+
 class BaseCliRunner:
-    """Abstract base runner for executing command-line agent tools with live streaming & heartbeats."""
+    """Abstract base runner for executing command-line agent tools with Pseudo-Terminal emulation."""
 
     def __init__(
         self,
         cli_type: str,
-        timeout_seconds: float = 600.0,
+        timeout_seconds: float = 300.0,
         stream_cb: Optional[Callable[[str], None]] = None,
     ):
         self.cli_type = cli_type
         self.timeout_seconds = timeout_seconds
         self.stream_cb = stream_cb
 
-    def _execute_command(
+    def _execute_with_pty(
         self,
         cmd: List[str],
-        project_dir: Optional[str] = None,
-        stream_cb: Optional[Callable[[str], None]] = None,
+        cwd: str,
+        effective_cb: Optional[Callable[[str], None]],
+        log_fn: Callable[[str], None],
     ) -> str:
-        effective_cb = stream_cb or self.stream_cb
-        effective_cwd = project_dir or os.getcwd()
+        """Executes CLI using native Windows ConPTY pseudo-console to avoid pipe deadlocks."""
+        log_fn(f"🖥️ Spawning native ConPTY Pseudo-Terminal for {self.cli_type.upper()}...")
+        start_time = time.time()
 
+        try:
+            # winpty expects argv list
+            pty = winpty.PtyProcess.spawn(cmd, cwd=cwd, dimensions=(40, 140))
+        except Exception as exc:
+            log_fn(f"⚠️ ConPTY spawn failed ({exc}), falling back to Standard Subprocess...")
+            return self._execute_with_subprocess(cmd, cwd, effective_cb, log_fn)
+
+        log_fn(f"🟢 ConPTY process active. Reading live terminal output...")
+
+        output_chunks: List[str] = []
+        last_heartbeat = start_time
+        clean_lines: List[str] = []
+
+        while pty.isalive():
+            try:
+                data = pty.read(2048)
+                if data:
+                    cleaned = strip_ansi_codes(data)
+                    output_chunks.append(cleaned)
+
+                    # Split by newline and stream meaningful lines
+                    for raw_line in cleaned.split("\n"):
+                        l = raw_line.strip()
+                        if l and not is_mcp_or_noise_line(l):
+                            clean_lines.append(l)
+                            if effective_cb:
+                                effective_cb(l)
+                    last_heartbeat = time.time()
+            except EOFError:
+                break
+            except Exception:
+                break
+
+            now = time.time()
+            elapsed = now - start_time
+            if elapsed > self.timeout_seconds:
+                try:
+                    pty.terminate(force=True)
+                except Exception:
+                    pass
+                log_fn(f"⏱ Timeout expired after {elapsed:.1f}s")
+                raise AdapterError(f"CLI execution timed out ({self.timeout_seconds}s): {' '.join(cmd)}")
+
+            if (now - last_heartbeat) >= 3.0 and pty.isalive():
+                log_fn(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s)...")
+                last_heartbeat = now
+
+        total_duration = time.time() - start_time
+        exit_code = pty.exitstatus
+        log_fn(f"✓ {self.cli_type.upper()} finished via ConPTY in {total_duration:.2f}s (Exit code: {exit_code})")
+
+        full_clean_text = "\n".join(clean_lines).strip()
+        if not full_clean_text:
+            # Fallback to full stripped output if filtered lines empty
+            full_clean_text = strip_ansi_codes("".join(output_chunks)).strip()
+
+        return full_clean_text
+
+    def _execute_with_subprocess(
+        self,
+        cmd: List[str],
+        cwd: str,
+        effective_cb: Optional[Callable[[str], None]],
+        log_fn: Callable[[str], None],
+    ) -> str:
+        """Standard subprocess runner fallback."""
         clean_env = os.environ.copy()
         clean_env["TERM"] = "dumb"
         clean_env["CI"] = "1"
         clean_env["NO_COLOR"] = "1"
         clean_env["PYTHONUNBUFFERED"] = "1"
-        clean_env["POWERSHELL_TELEMETRY_OPTOUT"] = "1"
-        clean_env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
-
-        def _log(msg: str):
-            if effective_cb:
-                timestamp = datetime.now().strftime("%H:%M:%S")
-                effective_cb(f"[{timestamp}] {msg}")
-
-        _log(f"🚀 Launching {self.cli_type.upper()} CLI in: {effective_cwd}")
-        _log(f"📋 Command: {' '.join(cmd[:3])} ... (timeout: {self.timeout_seconds}s)")
 
         try:
             proc = subprocess.Popen(
                 cmd,
-                cwd=effective_cwd,
+                cwd=cwd,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -67,20 +153,14 @@ class BaseCliRunner:
                 shell=False,
                 creationflags=CREATE_NO_WINDOW,
             )
-        except FileNotFoundError as exc:
-            _log(f"❌ Executable not found: {exc}")
-            raise AdapterError(f"CLI executable not found for '{self.cli_type}': {exc}") from exc
         except Exception as exc:
-            _log(f"❌ Failed to spawn process: {exc}")
             raise AdapterError(f"Failed to start CLI process '{self.cli_type}': {exc}") from exc
-
-        _log(f"🟢 Process active (PID: {proc.pid}). Awaiting output...")
 
         output_lines: List[str] = []
         out_queue: queue.Queue = queue.Queue()
         done_flag = threading.Event()
 
-        def _reader_thread():
+        def _reader():
             try:
                 for line in iter(proc.stdout.readline, ""):
                     out_queue.put(line)
@@ -88,7 +168,7 @@ class BaseCliRunner:
             finally:
                 done_flag.set()
 
-        t = threading.Thread(target=_reader_thread, daemon=True)
+        t = threading.Thread(target=_reader, daemon=True)
         t.start()
 
         start_time = time.time()
@@ -98,7 +178,7 @@ class BaseCliRunner:
             try:
                 line = out_queue.get(timeout=0.5)
                 stripped = line.rstrip("\r\n")
-                if stripped:
+                if stripped and not is_mcp_or_noise_line(stripped):
                     output_lines.append(stripped)
                     if effective_cb:
                         effective_cb(stripped)
@@ -110,12 +190,10 @@ class BaseCliRunner:
             elapsed = now - start_time
             if elapsed > self.timeout_seconds:
                 proc.kill()
-                _log(f"⏱ Timeout expired after {elapsed:.1f}s")
                 raise AdapterError(f"CLI execution timed out ({self.timeout_seconds}s): {' '.join(cmd)}")
 
-            # Emit periodic heartbeat if quiet for > 3 seconds
             if (now - last_heartbeat) >= 3.0 and not done_flag.is_set():
-                _log(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s, PID: {proc.pid})...")
+                log_fn(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s, PID: {proc.pid})...")
                 last_heartbeat = now
 
         try:
@@ -123,13 +201,29 @@ class BaseCliRunner:
         except subprocess.TimeoutExpired:
             proc.kill()
 
-        total_duration = time.time() - start_time
-        _log(f"✓ {self.cli_type.upper()} finished in {total_duration:.2f}s (Exit code: {proc.returncode}, {len(output_lines)} lines)")
-
-        if proc.returncode != 0 and not output_lines:
-            raise AdapterError(f"CLI process '{self.cli_type}' failed with exit code {proc.returncode}")
-
         return "\n".join(output_lines)
+
+    def _execute_command(
+        self,
+        cmd: List[str],
+        project_dir: Optional[str] = None,
+        stream_cb: Optional[Callable[[str], None]] = None,
+    ) -> str:
+        effective_cb = stream_cb or self.stream_cb
+        effective_cwd = project_dir or os.getcwd()
+
+        def _log(msg: str):
+            if effective_cb:
+                timestamp = datetime.now().strftime("%H:%M:%S")
+                effective_cb(f"[{timestamp}] {msg}")
+
+        _log(f"🚀 Launching {self.cli_type.upper()} CLI in: {effective_cwd}")
+        _log(f"📋 Command: {' '.join(cmd[:3])} ... (timeout: {self.timeout_seconds}s)")
+
+        if HAS_WINPTY and sys.platform == "win32":
+            return self._execute_with_pty(cmd, effective_cwd, effective_cb, _log)
+        else:
+            return self._execute_with_subprocess(cmd, effective_cwd, effective_cb, _log)
 
     def run(
         self,
