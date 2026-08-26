@@ -1,10 +1,8 @@
-"""Tests for BridgeLoop core orchestration (v1.1 with [[BRIDGE_DONE]])."""
+"""Tests for BridgeLoop core orchestration with telemetry events."""
 
 from typing import List
-import pytest
 from agent_bridge.bridge_loop import BridgeLoop, LoopResult
 from agent_bridge.constants import DEFAULT_STOP_WORD
-from agent_bridge.exceptions import AdapterError
 
 
 class FakeAdapter:
@@ -26,10 +24,11 @@ def test_initial_message_sent_to_first_side():
     res = loop.run("Task prompt", first_turn="antigravity")
     assert res.stopped_by_stop_word is True
     assert res.total_rounds == 1
+    assert len(res.events) == 1
+    assert res.events[0].sender == "ANTIGRAVITY CLI"
 
 
 def test_stop_marker_must_be_on_last_line():
-    # Stop marker in the middle does not stop the loop
     agy = FakeAdapter([
         f"Thinking about {DEFAULT_STOP_WORD} but not done yet\nWorking on step 2",
         f"All tasks verified\n{DEFAULT_STOP_WORD}"
@@ -41,6 +40,7 @@ def test_stop_marker_must_be_on_last_line():
 
     assert res.total_rounds == 3
     assert res.stopped_by_stop_word is True
+    assert len(res.events) == 3
 
 
 def test_loop_stops_on_max_rounds():

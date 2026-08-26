@@ -16,7 +16,7 @@ if sys.platform == "win32":
         pass
 
 from agent_bridge.antigravity_adapter import AntigravityAdapter
-from agent_bridge.bridge_loop import BridgeLoop, LoopResult
+from agent_bridge.bridge_loop import BridgeLoop, LoopEvent, LoopResult
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
     DEFAULT_MAX_ROUNDS,
@@ -30,21 +30,21 @@ from agent_bridge.providers.factory import ProviderFactory
 
 
 def _create_progress_logger():
-    """Returns a callback function that logs loop progress to stdout."""
-    def _logger(round_idx: int, party: str, sent_msg: str, received_msg: str) -> None:
-        print(f"\n[Round {round_idx}] Forwarded to: {party.upper()}")
+    """Returns a callback function that logs loop progress to stdout with full timestamps and sender/receiver."""
+    def _logger(event: LoopEvent) -> None:
+        print(f"\n[{event.timestamp}] [Round {event.round_idx}] {event.sender} ➔ {event.receiver} (Duration: {event.duration_seconds}s)")
         preview_sent = (
-            (sent_msg[:LOG_PREVIEW_LIMIT] + "...")
-            if len(sent_msg) > LOG_PREVIEW_LIMIT
-            else sent_msg
+            (event.sent_message[:LOG_PREVIEW_LIMIT] + "...")
+            if len(event.sent_message) > LOG_PREVIEW_LIMIT
+            else event.sent_message
         )
-        print(f"  Sent: {preview_sent}")
+        print(f"  📤 Sent ({len(event.sent_message)} chars):\n    {preview_sent}")
         preview_recv = (
-            (received_msg[:LOG_PREVIEW_LIMIT] + "...")
-            if len(received_msg) > LOG_PREVIEW_LIMIT
-            else received_msg
+            (event.received_message[:LOG_PREVIEW_LIMIT] + "...")
+            if len(event.received_message) > LOG_PREVIEW_LIMIT
+            else event.received_message
         )
-        print(f"  Received: {preview_recv}")
+        print(f"  📥 Received ({len(event.received_message)} chars):\n    {preview_recv}")
 
     return _logger
 
@@ -136,7 +136,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Configuration Error: {exc}", file=sys.stderr)
         return 1
 
-    # Override config with explicit CLI flags
     provider = args.provider or base_config.provider
     stop_word = args.stop_word or base_config.stop_word
     max_rounds = args.max_rounds or base_config.max_rounds
@@ -190,6 +189,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_rounds=max_rounds,
         round_delay_seconds=round_delay,
         progress_callback=progress_logger,
+        provider_name=f"{provider.upper()} ({config.get_effective_model()})",
     )
 
     print("=" * 60)

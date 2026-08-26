@@ -1,5 +1,6 @@
-"""Lightweight Web UI Server for Agent Bridge with Project Context Support."""
+"""Lightweight Web UI Server for Agent Bridge with Rich Real-Time Telemetry."""
 
+from datetime import datetime
 import json
 import os
 import threading
@@ -7,7 +8,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 from agent_bridge.antigravity_adapter import AntigravityAdapter
-from agent_bridge.bridge_loop import BridgeLoop, LoopResult
+from agent_bridge.bridge_loop import BridgeLoop, LoopEvent, LoopResult
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
     DEFAULT_MAX_ROUNDS,
@@ -27,8 +28,9 @@ _active_lock = threading.Lock()
 _events_queue: List[Dict[str, Any]] = []
 _is_running: bool = False
 _abort_requested: bool = False
+_active_agent: str = "Idle"
 _current_round: int = 0
-_current_party: str = ""
+_start_time: Optional[float] = None
 
 
 class BridgeRequestHandler(SimpleHTTPRequestHandler):
@@ -61,12 +63,12 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             with _active_lock:
                 running = _is_running
                 current_round = _current_round
-                current_party = _current_party
+                active_agent = _active_agent
 
             return self._send_json({
                 "status": "running" if running else "idle",
                 "current_round": current_round,
-                "current_party": current_party,
+                "active_agent": active_agent,
                 "current_directory": os.getcwd(),
                 "detected_providers": detected,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
@@ -80,18 +82,22 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 events = _events_queue[since_idx:]
                 total = len(_events_queue)
                 running = _is_running
+                active_agent = _active_agent
+                current_round = _current_round
 
             return self._send_json({
                 "events": events,
                 "next_idx": total,
                 "running": running,
+                "active_agent": active_agent,
+                "current_round": current_round,
             })
 
         # Serve static dashboard files
         return super().do_GET()
 
     def do_POST(self):
-        global _is_running, _abort_requested, _events_queue, _current_round, _current_party
+        global _is_running, _abort_requested, _events_queue, _current_round, _active_agent
         parsed = urlparse(self.path)
 
         if parsed.path == "/api/run":
@@ -113,7 +119,6 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             max_rounds = int(data.get("max_rounds", DEFAULT_MAX_ROUNDS))
             first_turn = data.get("first_turn", "antigravity")
 
-            # Exclusively pull secrets from backend OS environment variables
             env_config = BridgeConfig.load_from_env()
             config = BridgeConfig(
                 provider=provider,
@@ -128,7 +133,6 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 ollama_url=env_config.ollama_url,
             )
 
-            # Start execution thread
             with _active_lock:
                 if _is_running:
                     return self._send_json({
@@ -136,14 +140,24 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     }, HTTP_STATUS_BAD_REQUEST)
                 _is_running = True
                 _abort_requested = False
-                _current_round = 0
-                _current_party = first_turn
+                _current_round = 1
+                _active_agent = "ANTIGRAVITY CLI" if first_turn == "antigravity" else f"{provider.upper()}"
                 _events_queue = []
 
+                # Initial status notification
+                _events_queue.append({
+                    "type": "status_update",
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "round": 1,
+                    "active_agent": _active_agent,
+                    "message": f"Bridge loop initialized. Starting Turn 1 in context: {project_dir}",
+                })
+
             def _background_worker():
-                global _is_running, _current_round, _current_party
+                global _is_running, _current_round, _active_agent
                 try:
                     provider_adapter = ProviderFactory.create(config)
+                    provider_display = f"{provider.upper()} ({config.get_effective_model()})"
 
                     if provider == PROVIDER_MOCK:
                         def _mock_runner(msg, project_dir=None):
@@ -153,17 +167,31 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     else:
                         antigravity_adapter = AntigravityAdapter(project_dir=project_dir)
 
-                    def _progress_cb(round_idx, party, sent, recv):
-                        global _current_round, _current_party
+                    def _on_turn_start_cb(round_idx, sender, receiver):
+                        global _current_round, _active_agent
                         with _active_lock:
                             _current_round = round_idx
-                            _current_party = party
+                            _active_agent = sender
+                            _events_queue.append({
+                                "type": "status_update",
+                                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                "round": round_idx,
+                                "active_agent": sender,
+                                "message": f"Round {round_idx}: {sender} is generating response for {receiver}...",
+                            })
+
+                    def _progress_cb(event: LoopEvent):
+                        with _active_lock:
                             _events_queue.append({
                                 "type": "round",
-                                "round": round_idx,
-                                "party": party,
-                                "sent": sent,
-                                "received": recv,
+                                "round": event.round_idx,
+                                "sender": event.sender,
+                                "receiver": event.receiver,
+                                "sent": event.sent_message,
+                                "received": event.received_message,
+                                "timestamp": event.timestamp,
+                                "duration_seconds": event.duration_seconds,
+                                "char_count": len(event.received_message),
                             })
 
                     loop = BridgeLoop(
@@ -172,6 +200,8 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         stop_word=stop_word,
                         max_rounds=max_rounds,
                         progress_callback=_progress_cb,
+                        on_turn_start=_on_turn_start_cb,
+                        provider_name=provider_display,
                     )
                     first_party = "antigravity" if first_turn == "antigravity" else "perplexity"
                     result: LoopResult = loop.run(initial_prompt=prompt, first_turn=first_party)
@@ -179,6 +209,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     with _active_lock:
                         _events_queue.append({
                             "type": "finished",
+                            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                             "stopped_by_stop_word": result.stopped_by_stop_word,
                             "max_rounds_reached": result.max_rounds_reached,
                             "total_rounds": result.total_rounds,
@@ -188,13 +219,13 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     with _active_lock:
                         _events_queue.append({
                             "type": "error",
+                            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                             "message": str(exc),
                         })
                 finally:
                     with _active_lock:
                         _is_running = False
-                        _current_round = 0
-                        _current_party = ""
+                        _active_agent = "Idle"
 
             t = threading.Thread(target=_background_worker, daemon=True)
             t.start()
@@ -205,10 +236,10 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             with _active_lock:
                 _abort_requested = True
                 _is_running = False
-                _current_round = 0
-                _current_party = ""
+                _active_agent = "Idle"
                 _events_queue.append({
                     "type": "finished",
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "stopped_by_stop_word": False,
                     "max_rounds_reached": False,
                     "total_rounds": 0,

@@ -1,7 +1,8 @@
-"""Bridge Loop Orchestrator."""
+"""Bridge Loop Orchestrator with Structured Telemetry."""
 
-import time
 from dataclasses import dataclass, field
+from datetime import datetime
+import time
 from typing import Any, Callable, List, Optional, Tuple
 from agent_bridge.constants import (
     DEFAULT_MAX_ROUNDS,
@@ -12,6 +13,19 @@ from agent_bridge.exceptions import AdapterError, ProviderError
 
 
 @dataclass(frozen=True)
+class LoopEvent:
+    """Structured telemetry data for a single round event."""
+
+    round_idx: int
+    sender: str
+    receiver: str
+    sent_message: str
+    received_message: str
+    timestamp: str
+    duration_seconds: float
+
+
+@dataclass(frozen=True)
 class LoopResult:
     """Encapsulates the outcome of a bridge loop execution."""
 
@@ -19,7 +33,15 @@ class LoopResult:
     total_rounds: int
     stopped_by_stop_word: bool
     max_rounds_reached: bool
-    history: List[Tuple[int, str, str, str]] = field(default_factory=list)
+    events: List[LoopEvent] = field(default_factory=list)
+
+    @property
+    def history(self) -> List[Tuple[int, str, str, str]]:
+        """Backward-compatible tuple representation (round, sender, sent, received)."""
+        return [
+            (e.round_idx, e.sender.lower(), e.sent_message, e.received_message)
+            for e in self.events
+        ]
 
 
 def is_stop_condition_met(text: str, stop_marker: str) -> bool:
@@ -28,7 +50,6 @@ def is_stop_condition_met(text: str, stop_marker: str) -> bool:
     if not lines:
         return False
     last_line = lines[-1]
-    # Check if last line exactly equals the stop marker or ends with it
     return last_line == stop_marker or last_line.endswith(stop_marker)
 
 
@@ -38,11 +59,13 @@ class BridgeLoop:
     def __init__(
         self,
         antigravity_adapter: Any,
-        perplexity_adapter: Any,  # Secondary AI provider adapter
+        perplexity_adapter: Any,
         stop_word: str = DEFAULT_STOP_WORD,
         max_rounds: int = DEFAULT_MAX_ROUNDS,
         round_delay_seconds: float = DEFAULT_ROUND_DELAY_SECONDS,
-        progress_callback: Optional[Callable[[int, str, str, str], None]] = None,
+        progress_callback: Optional[Callable[[LoopEvent], None]] = None,
+        on_turn_start: Optional[Callable[[int, str, str], None]] = None,
+        provider_name: str = "AI Provider",
     ):
         self._agy = antigravity_adapter
         self._provider = perplexity_adapter
@@ -50,30 +73,55 @@ class BridgeLoop:
         self._max_rounds = max_rounds
         self._round_delay_seconds = round_delay_seconds
         self._progress_callback = progress_callback
+        self._on_turn_start = on_turn_start
+        self._provider_name = provider_name
 
     def run(
         self,
         initial_prompt: str,
         first_turn: str = "antigravity",
     ) -> LoopResult:
-        """Executes the bridge loop until stop_word is detected on last non-empty line or max_rounds is reached."""
+        """Executes the bridge loop until stop_word is detected or max_rounds is reached."""
         current_message = initial_prompt
         current_party = first_turn.lower()
-        history: List[Tuple[int, str, str, str]] = []
+        events: List[LoopEvent] = []
+
+        agy_label = "ANTIGRAVITY CLI"
+        ai_label = self._provider_name.upper()
 
         for round_idx in range(1, self._max_rounds + 1):
             sent_message = current_message
-            adapter = self._agy if current_party == "antigravity" else self._provider
+            is_agy_turn = (current_party == "antigravity")
 
+            sender_name = agy_label if is_agy_turn else ai_label
+            receiver_name = ai_label if is_agy_turn else agy_label
+            adapter = self._agy if is_agy_turn else self._provider
+
+            if self._on_turn_start is not None:
+                self._on_turn_start(round_idx, sender_name, receiver_name)
+
+            start_time = time.time()
             try:
                 response_text = adapter.send(sent_message)
             except Exception as exc:
-                raise AdapterError(f"[{current_party}] communication failed: {exc}") from exc
+                raise AdapterError(f"[{sender_name}] communication failed: {exc}") from exc
 
-            history.append((round_idx, current_party, sent_message, response_text))
+            duration = round(time.time() - start_time, 2)
+            timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            event = LoopEvent(
+                round_idx=round_idx,
+                sender=sender_name,
+                receiver=receiver_name,
+                sent_message=sent_message,
+                received_message=response_text,
+                timestamp=timestamp_str,
+                duration_seconds=duration,
+            )
+            events.append(event)
 
             if self._progress_callback is not None:
-                self._progress_callback(round_idx, current_party, sent_message, response_text)
+                self._progress_callback(event)
 
             # Robust stop condition check: marker on the last non-empty line
             if is_stop_condition_met(response_text, self._stop_word):
@@ -82,11 +130,11 @@ class BridgeLoop:
                     total_rounds=round_idx,
                     stopped_by_stop_word=True,
                     max_rounds_reached=False,
-                    history=history,
+                    events=events,
                 )
 
             current_message = response_text
-            current_party = "ai" if current_party == "antigravity" else "antigravity"
+            current_party = "ai" if is_agy_turn else "antigravity"
 
             if round_idx < self._max_rounds and self._round_delay_seconds > 0:
                 time.sleep(self._round_delay_seconds)
@@ -96,5 +144,5 @@ class BridgeLoop:
             total_rounds=self._max_rounds,
             stopped_by_stop_word=False,
             max_rounds_reached=True,
-            history=history,
+            events=events,
         )
