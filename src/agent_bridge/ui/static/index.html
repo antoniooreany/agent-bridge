@@ -42,7 +42,7 @@
     label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
     input, select, textarea { background: #090d16; border: 1px solid var(--panel-border); color: var(--text); padding: 9px 12px; border-radius: 6px; font-size: 0.88rem; outline: none; transition: border-color 0.2s; }
     input:focus, select:focus, textarea:focus { border-color: var(--primary); }
-    textarea { resize: vertical; min-height: 80px; }
+    textarea { resize: vertical; min-height: 90px; }
 
     .env-status-box { background: #090d16; border: 1px solid var(--panel-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; }
     .env-row { display: flex; justify-content: space-between; align-items: center; }
@@ -134,12 +134,12 @@
       <!-- Project Context Directory -->
       <div class="form-group">
         <label>📂 Project / Workspace Context</label>
-        <input type="text" id="projectDirInput" placeholder="C:\path\to\project" oninput="saveFormPersistence()">
+        <input type="text" id="projectDirInput" placeholder="C:\path\to\project">
       </div>
 
       <div class="form-group">
         <label>AI Reviewer / Provider</label>
-        <select id="providerSelect" onchange="onProviderChange()">
+        <select id="providerSelect">
           <option value="gemini">Google Gemini (Multi-Key Rotation)</option>
           <option value="openai">OpenAI (ChatGPT)</option>
           <option value="ollama">Ollama (Local Daemon)</option>
@@ -149,7 +149,7 @@
 
       <div class="form-group">
         <label>Model Name</label>
-        <input type="text" id="modelInput" value="gemini-2.5-pro" oninput="saveFormPersistence()">
+        <input type="text" id="modelInput" value="gemini-2.5-pro">
       </div>
 
       <div class="form-group">
@@ -159,12 +159,12 @@
 
       <div class="form-group">
         <label>Max Rounds Ceiling</label>
-        <input type="number" id="maxRoundsInput" value="6" min="1" max="50" oninput="saveFormPersistence()">
+        <input type="number" id="maxRoundsInput" value="6" min="1" max="50">
       </div>
 
       <div class="form-group">
         <label>Initial Prompt / Task</label>
-        <textarea id="promptInput" placeholder="Enter task instructions for Antigravity and AI Reviewer..." oninput="saveFormPersistence()"></textarea>
+        <textarea id="promptInput" placeholder="Enter task instructions for Antigravity and AI Reviewer..."></textarea>
       </div>
 
       <div class="btn-group">
@@ -235,53 +235,58 @@
       mock: "mock-agent-v1"
     };
 
-    const STORAGE_KEY_PREFIX = "agent_bridge_";
+    const STATE_KEY = "AGENT_BRIDGE_PERSISTENT_FORM_STATE_V1";
 
-    function saveFormPersistence() {
+    function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY_PREFIX + "project_dir", document.getElementById("projectDirInput").value);
-        localStorage.setItem(STORAGE_KEY_PREFIX + "provider", document.getElementById("providerSelect").value);
-        localStorage.setItem(STORAGE_KEY_PREFIX + "model", document.getElementById("modelInput").value);
-        localStorage.setItem(STORAGE_KEY_PREFIX + "max_rounds", document.getElementById("maxRoundsInput").value);
-        localStorage.setItem(STORAGE_KEY_PREFIX + "prompt", document.getElementById("promptInput").value);
+        const state = {
+          project_dir: document.getElementById("projectDirInput").value,
+          provider: document.getElementById("providerSelect").value,
+          model: document.getElementById("modelInput").value,
+          max_rounds: document.getElementById("maxRoundsInput").value,
+          prompt: document.getElementById("promptInput").value
+        };
+        localStorage.setItem(STATE_KEY, JSON.stringify(state));
       } catch (e) {}
     }
 
-    function restoreFormPersistence() {
+    function restoreState() {
       try {
-        const savedDir = localStorage.getItem(STORAGE_KEY_PREFIX + "project_dir");
-        if (savedDir !== null) {
-          document.getElementById("projectDirInput").value = savedDir;
-        }
-
-        const savedProvider = localStorage.getItem(STORAGE_KEY_PREFIX + "provider");
-        if (savedProvider !== null) {
-          document.getElementById("providerSelect").value = savedProvider;
-        }
-
-        const savedModel = localStorage.getItem(STORAGE_KEY_PREFIX + "model");
-        if (savedModel !== null) {
-          document.getElementById("modelInput").value = savedModel;
-        }
-
-        const savedRounds = localStorage.getItem(STORAGE_KEY_PREFIX + "max_rounds");
-        if (savedRounds !== null) {
-          document.getElementById("maxRoundsInput").value = savedRounds;
-        }
-
-        const savedPrompt = localStorage.getItem(STORAGE_KEY_PREFIX + "prompt");
-        if (savedPrompt !== null) {
-          document.getElementById("promptInput").value = savedPrompt;
-        }
-      } catch (e) {}
+        const raw = localStorage.getItem(STATE_KEY);
+        if (!raw) return false;
+        const s = JSON.parse(raw);
+        if (s.project_dir) document.getElementById("projectDirInput").value = s.project_dir;
+        if (s.provider) document.getElementById("providerSelect").value = s.provider;
+        if (s.model) document.getElementById("modelInput").value = s.model;
+        if (s.max_rounds) document.getElementById("maxRoundsInput").value = s.max_rounds;
+        if (s.prompt) document.getElementById("promptInput").value = s.prompt;
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
-    function onProviderChange() {
-      const p = document.getElementById("providerSelect").value;
-      const currentCustom = localStorage.getItem(STORAGE_KEY_PREFIX + "model");
-      // If user hasn't explicitly customized model for another provider, use default
-      document.getElementById("modelInput").value = defaultModels[p] || "";
-      saveFormPersistence();
+    // Attach immediate real-time auto-saving to all form inputs
+    function setupFormListeners() {
+      const inputs = ["projectDirInput", "modelInput", "maxRoundsInput", "promptInput"];
+      inputs.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener("input", saveState);
+          el.addEventListener("change", saveState);
+          el.addEventListener("keyup", saveState);
+          el.addEventListener("paste", saveState);
+        }
+      });
+
+      const sel = document.getElementById("providerSelect");
+      if (sel) {
+        sel.addEventListener("change", () => {
+          const p = sel.value;
+          document.getElementById("modelInput").value = defaultModels[p] || "";
+          saveState();
+        });
+      }
     }
 
     function switchTab(tab) {
@@ -293,23 +298,27 @@
     }
 
     async function loadStatus() {
-      restoreFormPersistence();
+      // 1. First restore everything from localStorage synchronously
+      const hadSavedState = restoreState();
 
+      // 2. Fetch system status from backend
       try {
         const res = await fetch("/api/status");
         const data = await res.json();
         
+        // Only set default project dir if user hasn't typed one
         if (data.current_directory && !document.getElementById("projectDirInput").value) {
           document.getElementById("projectDirInput").value = data.current_directory;
-          saveFormPersistence();
+          saveState();
         }
 
         const geminiEl = document.getElementById("geminiEnvStatus");
         if (data.detected_providers.gemini) {
           geminiEl.innerHTML = `<span class="dot green"></span> ${data.gemini_keys_count} key(s) configured`;
-          if (!localStorage.getItem(STORAGE_KEY_PREFIX + "provider")) {
+          if (!hadSavedState) {
             document.getElementById("providerSelect").value = "gemini";
-            onProviderChange();
+            document.getElementById("modelInput").value = defaultModels["gemini"];
+            saveState();
           }
         } else {
           geminiEl.innerHTML = `<span class="dot gray"></span> Not found in ENV`;
@@ -318,9 +327,10 @@
         const openaiEl = document.getElementById("openaiEnvStatus");
         if (data.detected_providers.openai) {
           openaiEl.innerHTML = `<span class="dot green"></span> OPENAI_API_KEY present`;
-          if (!data.detected_providers.gemini && !localStorage.getItem(STORAGE_KEY_PREFIX + "provider")) {
+          if (!data.detected_providers.gemini && !hadSavedState) {
             document.getElementById("providerSelect").value = "openai";
-            onProviderChange();
+            document.getElementById("modelInput").value = defaultModels["openai"];
+            saveState();
           }
         } else {
           openaiEl.innerHTML = `<span class="dot gray"></span> Not found in ENV`;
@@ -336,7 +346,7 @@
     }
 
     async function startBridge() {
-      saveFormPersistence();
+      saveState();
       const prompt = document.getElementById("promptInput").value.trim();
       if (!prompt) {
         alert("Please enter an initial prompt.");
@@ -519,6 +529,7 @@
       return str.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$/g, "\\$");
     }
 
+    setupFormListeners();
     loadStatus();
   </script>
 </body>
