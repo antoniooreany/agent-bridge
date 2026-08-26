@@ -1,4 +1,4 @@
-"""Lightweight Web UI Server for Agent Bridge."""
+"""Lightweight Web UI Server for Agent Bridge with Project Context Support."""
 
 import json
 import os
@@ -67,6 +67,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 "status": "running" if running else "idle",
                 "current_round": current_round,
                 "current_party": current_party,
+                "current_directory": os.getcwd(),
                 "detected_providers": detected,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
                 "supported_providers": list(SUPPORTED_PROVIDERS),
@@ -107,6 +108,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
 
             provider = data.get("provider", PROVIDER_MOCK)
             model = data.get("model")
+            project_dir = data.get("project_dir", "").strip() or os.getcwd()
             stop_word = DEFAULT_STOP_WORD
             max_rounds = int(data.get("max_rounds", DEFAULT_MAX_ROUNDS))
             first_turn = data.get("first_turn", "antigravity")
@@ -118,6 +120,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 model=model or env_config.model,
                 stop_word=stop_word,
                 max_rounds=max_rounds,
+                project_dir=project_dir,
                 openai_api_key=env_config.openai_api_key,
                 gemini_api_keys=env_config.gemini_api_keys,
                 anthropic_api_key=env_config.anthropic_api_key,
@@ -143,11 +146,12 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     provider_adapter = ProviderFactory.create(config)
 
                     if provider == PROVIDER_MOCK:
-                        def _mock_runner(msg):
-                            return f"[Antigravity CLI] Received task: '{msg[:40]}...'. Running audit."
-                        antigravity_adapter = AntigravityAdapter(runner=_mock_runner)
+                        def _mock_runner(msg, project_dir=None):
+                            ctx = f" in {project_dir}" if project_dir else ""
+                            return f"[Antigravity CLI{ctx}] Received task: '{msg[:40]}...'. Running audit."
+                        antigravity_adapter = AntigravityAdapter(runner=_mock_runner, project_dir=project_dir)
                     else:
-                        antigravity_adapter = AntigravityAdapter()
+                        antigravity_adapter = AntigravityAdapter(project_dir=project_dir)
 
                     def _progress_cb(round_idx, party, sent, recv):
                         global _current_round, _current_party

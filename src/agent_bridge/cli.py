@@ -1,6 +1,7 @@
 """Command Line Interface for Agent Bridge."""
 
 import argparse
+import os
 import sys
 import webbrowser
 from typing import List, Optional
@@ -18,6 +19,7 @@ from agent_bridge.antigravity_adapter import AntigravityAdapter
 from agent_bridge.bridge_loop import BridgeLoop, LoopResult
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
+    DEFAULT_MAX_ROUNDS,
     DEFAULT_UI_HOST,
     DEFAULT_UI_PORT,
     LOG_PREVIEW_LIMIT,
@@ -60,12 +62,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--provider",
         choices=list(SUPPORTED_PROVIDERS),
-        help="AI Provider backend: mock, openai, gemini, ollama, claude, perplexity.",
+        help="AI Provider backend: mock, openai, gemini, ollama.",
     )
     parser.add_argument(
         "--model",
         "-m",
-        help="Model name to use (e.g. gpt-4o, gemini-2.5-pro, qwen2.5-coder, claude-3-7-sonnet-20250219).",
+        help="Model name to use (e.g. gemini-2.5-pro, gpt-4o, qwen2.5-coder).",
+    )
+    parser.add_argument(
+        "--project-dir",
+        "-d",
+        help="Target workspace / project directory for Antigravity CLI context (default: current working directory).",
     )
     parser.add_argument(
         "--gemini-keys",
@@ -81,12 +88,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--stop-word",
         "-s",
-        help="Exact case-sensitive stop token that signals completion (default: ЗАВершено).",
+        help="Exact stop token that signals completion (default: [[BRIDGE_DONE]]).",
     )
     parser.add_argument(
         "--max-rounds",
         type=int,
-        help="Maximum number of conversation rounds before emergency halt (default: 20).",
+        help="Maximum number of conversation rounds before emergency halt (default: 6).",
     )
     parser.add_argument(
         "--delay",
@@ -135,6 +142,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     max_rounds = args.max_rounds or base_config.max_rounds
     round_delay = args.delay if args.delay is not None else base_config.round_delay_seconds
     model = args.model or base_config.model
+    project_dir = args.project_dir or base_config.project_dir or os.getcwd()
 
     gemini_keys = (
         [k.strip() for k in args.gemini_keys.split(",") if k.strip()]
@@ -148,6 +156,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         stop_word=stop_word,
         max_rounds=max_rounds,
         round_delay_seconds=round_delay,
+        project_dir=project_dir,
         openai_api_key=base_config.openai_api_key,
         gemini_api_keys=gemini_keys,
         anthropic_api_key=base_config.anthropic_api_key,
@@ -162,17 +171,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
 
     if provider == "mock":
-        def _mock_agy_runner(msg: str) -> str:
+        def _mock_agy_runner(msg, project_dir=None):
+            ctx = f" in {project_dir}" if project_dir else ""
             return (
-                f"[Antigravity CLI] Received prompt: '{msg[:40]}...'. "
+                f"[Antigravity CLI{ctx}] Received prompt: '{msg[:40]}...'. "
                 "Performing read-only project audit."
             )
-        antigravity_adapter = AntigravityAdapter(runner=_mock_agy_runner)
+        antigravity_adapter = AntigravityAdapter(runner=_mock_agy_runner, project_dir=project_dir)
     else:
-        antigravity_adapter = AntigravityAdapter()
+        antigravity_adapter = AntigravityAdapter(project_dir=project_dir)
 
     progress_logger = _create_progress_logger()
-
 
     loop = BridgeLoop(
         antigravity_adapter=antigravity_adapter,
@@ -185,6 +194,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     print("=" * 60)
     print(f"Agent Bridge: Initiating autonomous interaction loop")
+    print(f"  Project Context:{project_dir}")
     print(f"  AI Provider:    {provider.upper()} ({config.get_effective_model()})")
     print(f"  Starting Party: {args.first_turn.upper()}")
     print(f"  Stop Word:      {stop_word}")

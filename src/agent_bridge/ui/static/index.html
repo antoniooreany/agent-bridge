@@ -24,7 +24,7 @@
     .status-badge.running { background: #065f46; color: #6ee7b7; animation: pulse 2s infinite; }
     @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
     
-    .layout { display: grid; grid-template-columns: 360px 1fr; gap: 20px; flex: 1; }
+    .layout { display: grid; grid-template-columns: 380px 1fr; gap: 20px; flex: 1; }
     @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
     
     .panel { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
@@ -50,7 +50,7 @@
     .btn-danger { background: var(--error); color: #0f172a; }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     
-    .chat-container { display: flex; flex-direction: column; height: 680px; }
+    .chat-container { display: flex; flex-direction: column; height: 720px; }
     .messages-stream { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 14px; background: #0b1120; border-radius: 8px; border: 1px solid var(--border); }
     
     .msg-card { padding: 14px; border-radius: 8px; max-width: 92%; font-size: 0.92rem; line-height: 1.5; word-break: break-word; white-space: pre-wrap; }
@@ -96,6 +96,12 @@
           <span>Mock (Offline):</span>
           <span class="env-indicator"><span class="dot green"></span> Ready (Zero Network)</span>
         </div>
+      </div>
+
+      <!-- Project Directory Context -->
+      <div class="form-group">
+        <label>📂 Target Project / Workspace Directory</label>
+        <input type="text" id="projectDirInput" placeholder="C:\Users\...\Projects\my-project">
       </div>
 
       <div class="form-group">
@@ -166,6 +172,10 @@
         const res = await fetch("/api/status");
         const data = await res.json();
         
+        if (data.current_directory && !document.getElementById("projectDirInput").value) {
+          document.getElementById("projectDirInput").value = data.current_directory;
+        }
+
         // Update Gemini status
         const geminiEl = document.getElementById("geminiEnvStatus");
         if (data.detected_providers.gemini) {
@@ -209,6 +219,7 @@
 
       const payload = {
         prompt: prompt,
+        project_dir: document.getElementById("projectDirInput").value.trim(),
         provider: document.getElementById("providerSelect").value,
         model: document.getElementById("modelInput").value.trim(),
         stop_word: "[[BRIDGE_DONE]]",
@@ -219,7 +230,7 @@
       document.getElementById("startBtn").disabled = true;
       document.getElementById("stopBtn").disabled = false;
       document.getElementById("messagesStream").innerHTML = `
-        <div class="banner info">⏳ Starting Agent Bridge loop... Dispatching turn 1 to Antigravity CLI.</div>
+        <div class="banner info">⏳ Starting Agent Bridge loop in context: <code>${escapeHtml(payload.project_dir)}</code></div>
       `;
       document.getElementById("statusBadge").className = "status-badge running";
       document.getElementById("statusBadge").innerText = "Running (Turn 1)";
