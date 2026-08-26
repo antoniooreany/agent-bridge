@@ -17,3 +17,6 @@ htmlcov/
 .egg-info/
 dist/
 build/
+
+0.26.0
+*.log
