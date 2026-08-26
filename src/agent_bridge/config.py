@@ -8,6 +8,7 @@ from agent_bridge.constants import (
     DEFAULT_DEEPSEEK_MODEL,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_GROK_MODEL,
+    DEFAULT_CLI_TIMEOUT_SECONDS,
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     DEFAULT_MAX_ROUNDS,
     DEFAULT_MISTRAL_MODEL,
@@ -51,6 +52,7 @@ class BridgeConfig:
     max_rounds: int = DEFAULT_MAX_ROUNDS
     round_delay_seconds: float = DEFAULT_ROUND_DELAY_SECONDS
     timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS
+    cli_timeout_seconds: float = DEFAULT_CLI_TIMEOUT_SECONDS
     project_dir: Optional[str] = None
 
     # API Keys
@@ -209,6 +211,9 @@ class BridgeConfig:
         delay_str = os.environ.get("BRIDGE_ROUND_DELAY_SECONDS")
         round_delay = float(delay_str) if delay_str is not None else DEFAULT_ROUND_DELAY_SECONDS
 
+        cli_timeout_str = os.environ.get("BRIDGE_CLI_TIMEOUT_SECONDS")
+        cli_timeout = float(cli_timeout_str) if cli_timeout_str is not None else DEFAULT_CLI_TIMEOUT_SECONDS
+
         timeout_str = os.environ.get("BRIDGE_TIMEOUT_SECONDS")
         timeout = float(timeout_str) if timeout_str is not None else DEFAULT_HTTP_TIMEOUT_SECONDS
 
@@ -224,6 +229,7 @@ class BridgeConfig:
             max_rounds=max_rounds,
             round_delay_seconds=round_delay,
             timeout_seconds=timeout,
+            cli_timeout_seconds=cli_timeout,
             project_dir=project_dir,
             openai_api_key=openai_key,
             gemini_api_keys=gemini_keys,

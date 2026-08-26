@@ -236,7 +236,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         cli_runner_instance = CliFactory.create(
                             cli_type=worker_cli,
                             custom_command=custom_cli_cmd,
-                            timeout_seconds=config.timeout_seconds,
+                            timeout_seconds=config.cli_timeout_seconds,
                             stream_cb=_stream_logger,
                         )
                         cli_adapter = AntigravityAdapter(
