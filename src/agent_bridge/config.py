@@ -87,16 +87,17 @@ class BridgeConfig:
     def get_effective_model(self) -> str:
         if self.model and self.model != DEFAULT_MOCK_MODEL:
             return self.model
+        gemini_default = os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
         defaults = {
-            PROVIDER_OPENAI: DEFAULT_OPENAI_MODEL,
-            PROVIDER_GEMINI: DEFAULT_GEMINI_MODEL,
-            PROVIDER_GROK: DEFAULT_GROK_MODEL,
-            PROVIDER_DEEPSEEK: DEFAULT_DEEPSEEK_MODEL,
-            PROVIDER_OPENROUTER: DEFAULT_OPENROUTER_MODEL,
-            PROVIDER_MISTRAL: DEFAULT_MISTRAL_MODEL,
-            PROVIDER_OLLAMA: DEFAULT_OLLAMA_MODEL,
-            PROVIDER_PERPLEXITY: DEFAULT_PERPLEXITY_MODEL,
-            PROVIDER_CLAUDE: DEFAULT_CLAUDE_MODEL,
+            PROVIDER_OPENAI: os.environ.get("OPENAI_MODEL") or DEFAULT_OPENAI_MODEL,
+            PROVIDER_GEMINI: gemini_default,
+            PROVIDER_GROK: os.environ.get("GROK_MODEL") or DEFAULT_GROK_MODEL,
+            PROVIDER_DEEPSEEK: os.environ.get("DEEPSEEK_MODEL") or DEFAULT_DEEPSEEK_MODEL,
+            PROVIDER_OPENROUTER: os.environ.get("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL,
+            PROVIDER_MISTRAL: os.environ.get("MISTRAL_MODEL") or DEFAULT_MISTRAL_MODEL,
+            PROVIDER_OLLAMA: os.environ.get("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL,
+            PROVIDER_PERPLEXITY: os.environ.get("PERPLEXITY_MODEL") or DEFAULT_PERPLEXITY_MODEL,
+            PROVIDER_CLAUDE: os.environ.get("CLAUDE_MODEL") or DEFAULT_CLAUDE_MODEL,
         }
         return defaults.get(self.provider, DEFAULT_MOCK_MODEL)
 
@@ -182,23 +183,23 @@ class BridgeConfig:
 
         default_model = DEFAULT_MOCK_MODEL
         if provider == PROVIDER_OPENAI:
-            default_model = DEFAULT_OPENAI_MODEL
+            default_model = os.environ.get("OPENAI_MODEL") or DEFAULT_OPENAI_MODEL
         elif provider == PROVIDER_GEMINI:
-            default_model = DEFAULT_GEMINI_MODEL
+            default_model = os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
         elif provider == PROVIDER_GROK:
-            default_model = DEFAULT_GROK_MODEL
+            default_model = os.environ.get("GROK_MODEL") or DEFAULT_GROK_MODEL
         elif provider == PROVIDER_DEEPSEEK:
-            default_model = DEFAULT_DEEPSEEK_MODEL
+            default_model = os.environ.get("DEEPSEEK_MODEL") or DEFAULT_DEEPSEEK_MODEL
         elif provider == PROVIDER_OPENROUTER:
-            default_model = DEFAULT_OPENROUTER_MODEL
+            default_model = os.environ.get("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL
         elif provider == PROVIDER_MISTRAL:
-            default_model = DEFAULT_MISTRAL_MODEL
+            default_model = os.environ.get("MISTRAL_MODEL") or DEFAULT_MISTRAL_MODEL
         elif provider == PROVIDER_OLLAMA:
-            default_model = DEFAULT_OLLAMA_MODEL
+            default_model = os.environ.get("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL
         elif provider == PROVIDER_PERPLEXITY:
-            default_model = DEFAULT_PERPLEXITY_MODEL
+            default_model = os.environ.get("PERPLEXITY_MODEL") or DEFAULT_PERPLEXITY_MODEL
         elif provider in (PROVIDER_CLAUDE, "anthropic"):
-            default_model = DEFAULT_CLAUDE_MODEL
+            default_model = os.environ.get("CLAUDE_MODEL") or DEFAULT_CLAUDE_MODEL
 
         model = os.environ.get("BRIDGE_MODEL") or default_model
 

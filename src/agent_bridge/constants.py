@@ -44,7 +44,7 @@ DEFAULT_CLAUDE_MAX_TOKENS = 4096
 # Default Models
 DEFAULT_MOCK_MODEL = "mock-agent-v1"
 DEFAULT_OPENAI_MODEL = "gpt-4o"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-pro"
+DEFAULT_GEMINI_MODEL = "gemini-3.1-pro-preview"
 DEFAULT_OLLAMA_MODEL = "qwen2.5-coder"
 DEFAULT_GROK_MODEL = "grok-2-latest"
 DEFAULT_DEEPSEEK_MODEL = "deepseek-chat"

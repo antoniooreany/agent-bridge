@@ -82,6 +82,17 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 "detected_clis": detected_clis,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
                 "supported_providers": list(SUPPORTED_PROVIDERS),
+                "default_models": {
+                    "gemini": env_config.get_effective_model() if env_config.provider == "gemini" else (os.environ.get("GEMINI_MODEL") or "gemini-3.1-pro-preview"),
+                    "openai": os.environ.get("OPENAI_MODEL") or "gpt-4o",
+                    "grok": os.environ.get("GROK_MODEL") or "grok-2-latest",
+                    "deepseek": os.environ.get("DEEPSEEK_MODEL") or "deepseek-chat",
+                    "openrouter": os.environ.get("OPENROUTER_MODEL") or "anthropic/claude-3.7-sonnet",
+                    "mistral": os.environ.get("MISTRAL_MODEL") or "codestral-latest",
+                    "claude": os.environ.get("CLAUDE_MODEL") or "claude-3-7-sonnet-20250219",
+                    "ollama": os.environ.get("OLLAMA_MODEL") or "qwen2.5-coder",
+                    "mock": "mock-agent-v1",
+                },
             })
 
         if parsed.path == "/api/events":
