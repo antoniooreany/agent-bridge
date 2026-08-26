@@ -32,7 +32,7 @@
     .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: blink 1.2s infinite ease-in-out; }
     @keyframes blink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.3; transform: scale(0.8); } }
 
-    .layout { display: grid; grid-template-columns: 410px 1fr; gap: 18px; flex: 1; min-height: 750px; }
+    .layout { display: grid; grid-template-columns: 420px 1fr; gap: 18px; flex: 1; min-height: 750px; }
     @media (max-width: 1024px) { .layout { grid-template-columns: 1fr; } }
 
     .panel { background: var(--card-bg); border: 1px solid var(--panel-border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
@@ -43,6 +43,10 @@
     input, select, textarea { background: #090d16; border: 1px solid var(--panel-border); color: var(--text); padding: 9px 12px; border-radius: 6px; font-size: 0.88rem; outline: none; transition: border-color 0.2s; }
     input:focus, select:focus, textarea:focus { border-color: var(--primary); }
     textarea { resize: vertical; min-height: 90px; }
+
+    .model-selector-row { display: flex; gap: 6px; }
+    .model-selector-row select { flex: 1; }
+    .model-selector-row input { flex: 1; }
 
     .env-status-box { background: #090d16; border: 1px solid var(--panel-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; }
     .env-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -214,7 +218,14 @@
       </div>
 
       <div class="form-group">
-        <label>Model Name</label>
+        <label>Model Selection</label>
+        <select id="modelPresetSelect">
+          <!-- Populated dynamically based on chosen provider -->
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Exact Model ID / Custom Model</label>
         <input type="text" id="modelInput" value="gemini-3.1-pro-preview">
       </div>
 
@@ -300,6 +311,61 @@
     let activeTab = 'chat';
     const recordedEvents = [];
 
+    const modelsCatalog = {
+      gemini: [
+        { id: "gemini-3.1-pro-preview", name: "Gemini 3.1 Pro Preview (Latest & Recommended)" },
+        { id: "gemini-3-flash-preview", name: "Gemini 3 Flash Preview (High Speed)" },
+        { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash (Fast & Stable)" },
+        { id: "gemini-1.5-pro", name: "Gemini 1.5 Pro (2M Context)" },
+        { id: "gemini-1.5-flash", name: "Gemini 1.5 Flash (Lightweight)" }
+      ],
+      openai: [
+        { id: "gpt-4o", name: "GPT-4o (Flagship Omni)" },
+        { id: "gpt-4o-mini", name: "GPT-4o Mini (Fast & Cost-Efficient)" },
+        { id: "o1", name: "o1 (Deep Reasoning)" },
+        { id: "o3-mini", name: "o3-mini (High-Speed Reasoning)" }
+      ],
+      grok: [
+        { id: "grok-2-latest", name: "Grok 2 Latest (Flagship xAI)" },
+        { id: "grok-2", name: "Grok 2 (Standard)" },
+        { id: "grok-beta", name: "Grok Beta" },
+        { id: "grok-vision-beta", name: "Grok Vision Beta" }
+      ],
+      deepseek: [
+        { id: "deepseek-chat", name: "DeepSeek-V3 (Chat & Coding)" },
+        { id: "deepseek-reasoner", name: "DeepSeek-R1 (Deep Thought / CoT)" }
+      ],
+      openrouter: [
+        { id: "anthropic/claude-3.7-sonnet", name: "Claude 3.7 Sonnet (Hybrid Reasoning)" },
+        { id: "anthropic/claude-3.5-sonnet", name: "Claude 3.5 Sonnet (v2)" },
+        { id: "deepseek/deepseek-r1", name: "DeepSeek R1 (via OpenRouter)" },
+        { id: "meta-llama/llama-3.3-70b-instruct", name: "Llama 3.3 70B Instruct" }
+      ],
+      mistral: [
+        { id: "codestral-latest", name: "Codestral Latest (Code Specialization)" },
+        { id: "mistral-large-latest", name: "Mistral Large 2 (Flagship)" },
+        { id: "mistral-small-latest", name: "Mistral Small (Fast)" }
+      ],
+      claude: [
+        { id: "claude-3-7-sonnet-20250219", name: "Claude 3.7 Sonnet (Latest)" },
+        { id: "claude-3-5-sonnet-20241022", name: "Claude 3.5 Sonnet v2" },
+        { id: "claude-3-5-haiku-20241022", name: "Claude 3.5 Haiku" }
+      ],
+      perplexity: [
+        { id: "sonar-pro", name: "Sonar Pro (Search & Reasoning)" },
+        { id: "sonar", name: "Sonar (Fast Search)" },
+        { id: "sonar-reasoning-pro", name: "Sonar Reasoning Pro" }
+      ],
+      ollama: [
+        { id: "qwen2.5-coder", name: "Qwen 2.5 Coder (Recommended for Code)" },
+        { id: "llama3.3", name: "Llama 3.3 (General Purpose)" },
+        { id: "deepseek-r1", name: "DeepSeek R1 (Local Reasoning)" }
+      ],
+      mock: [
+        { id: "mock-agent-v1", name: "Mock Agent v1 (Offline Simulation)" }
+      ]
+    };
+
     const defaultModels = {
       gemini: "gemini-3.1-pro-preview",
       openai: "gpt-4o",
@@ -312,7 +378,31 @@
       mock: "mock-agent-v1"
     };
 
-    const STATE_KEY = "AGENT_BRIDGE_PERSISTENT_FORM_STATE_V2";
+    const STATE_KEY = "AGENT_BRIDGE_PERSISTENT_FORM_STATE_V3";
+
+    function updateModelPresets(provider, selectedModel) {
+      const presetSel = document.getElementById("modelPresetSelect");
+      presetSel.innerHTML = "";
+      const models = modelsCatalog[provider] || [];
+
+      let matched = false;
+      models.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.innerText = m.name;
+        if (selectedModel && m.id === selectedModel) {
+          opt.selected = true;
+          matched = true;
+        }
+        presetSel.appendChild(opt);
+      });
+
+      const customOpt = document.createElement("option");
+      customOpt.value = "CUSTOM";
+      customOpt.innerText = "Custom Model (specify in field below)";
+      if (!matched && selectedModel) customOpt.selected = true;
+      presetSel.appendChild(customOpt);
+    }
 
     function saveState() {
       try {
@@ -340,8 +430,13 @@
         }
         if (s.custom_cli_command) document.getElementById("customCliInput").value = s.custom_cli_command;
         if (s.project_dir) document.getElementById("projectDirInput").value = s.project_dir;
-        if (s.provider) document.getElementById("providerSelect").value = s.provider;
-        if (s.model) document.getElementById("modelInput").value = s.model;
+        if (s.provider) {
+          document.getElementById("providerSelect").value = s.provider;
+          updateModelPresets(s.provider, s.model || defaultModels[s.provider]);
+        }
+        if (s.model && !s.model.includes("2.5-pro")) {
+          document.getElementById("modelInput").value = s.model;
+        }
         if (s.max_rounds) document.getElementById("maxRoundsInput").value = s.max_rounds;
         if (s.prompt) document.getElementById("promptInput").value = s.prompt;
         return true;
@@ -362,6 +457,33 @@
         }
       });
 
+      const presetSel = document.getElementById("modelPresetSelect");
+      if (presetSel) {
+        presetSel.addEventListener("change", () => {
+          if (presetSel.value !== "CUSTOM") {
+            document.getElementById("modelInput").value = presetSel.value;
+          }
+          saveState();
+        });
+      }
+
+      const modelInput = document.getElementById("modelInput");
+      if (modelInput) {
+        modelInput.addEventListener("input", () => {
+          const val = modelInput.value.trim();
+          let matched = false;
+          for (let opt of presetSel.options) {
+            if (opt.value === val) {
+              opt.selected = true;
+              matched = true;
+              break;
+            }
+          }
+          if (!matched) presetSel.value = "CUSTOM";
+          saveState();
+        });
+      }
+
       const workerSel = document.getElementById("workerCliSelect");
       if (workerSel) {
         workerSel.addEventListener("change", () => {
@@ -370,11 +492,13 @@
         });
       }
 
-      const sel = document.getElementById("providerSelect");
-      if (sel) {
-        sel.addEventListener("change", () => {
-          const p = sel.value;
-          document.getElementById("modelInput").value = defaultModels[p] || "";
+      const providerSel = document.getElementById("providerSelect");
+      if (providerSel) {
+        providerSel.addEventListener("change", () => {
+          const p = providerSel.value;
+          const defModel = defaultModels[p] || "";
+          document.getElementById("modelInput").value = defModel;
+          updateModelPresets(p, defModel);
           saveState();
         });
       }
@@ -405,6 +529,23 @@
         const res = await fetch("/api/status");
         const data = await res.json();
         
+        if (data.models_catalog) {
+          Object.assign(modelsCatalog, data.models_catalog);
+        }
+        if (data.default_models) {
+          Object.assign(defaultModels, data.default_models);
+        }
+
+        const currP = document.getElementById("providerSelect").value;
+        const currM = document.getElementById("modelInput").value;
+        if (!hadSavedState || currM.includes("2.5-pro")) {
+          const bestModel = defaultModels[currP] || (modelsCatalog[currP] && modelsCatalog[currP][0].id);
+          document.getElementById("modelInput").value = bestModel;
+          updateModelPresets(currP, bestModel);
+        } else {
+          updateModelPresets(currP, currM);
+        }
+
         if (data.current_directory && !document.getElementById("projectDirInput").value) {
           document.getElementById("projectDirInput").value = data.current_directory;
           saveState();
@@ -416,14 +557,6 @@
         updateBadge("cliCopilotStatus", clis.copilot);
         updateBadge("cliAiderStatus", clis.aider);
 
-        if (data.default_models) {
-          Object.assign(defaultModels, data.default_models);
-          const currP = document.getElementById("providerSelect").value;
-          if (defaultModels[currP] && (!hadSavedState || document.getElementById("modelInput").value.includes("2.5-pro"))) {
-            document.getElementById("modelInput").value = defaultModels[currP];
-          }
-        }
-
         const det = data.detected_providers || {};
         updateBadge("geminiEnvStatus", det.gemini, `${data.gemini_keys_count} key(s)`);
         updateBadge("openaiEnvStatus", det.openai, "Ready");
@@ -432,23 +565,6 @@
         updateBadge("openrouterEnvStatus", det.openrouter, "Ready");
         updateBadge("mistralEnvStatus", det.mistral, "Ready");
         updateBadge("claudeEnvStatus", det.claude, "Ready");
-
-        if (!hadSavedState) {
-          if (det.gemini) {
-            document.getElementById("providerSelect").value = "gemini";
-            document.getElementById("modelInput").value = defaultModels["gemini"];
-          } else if (det.openai) {
-            document.getElementById("providerSelect").value = "openai";
-            document.getElementById("modelInput").value = defaultModels["openai"];
-          } else if (det.grok) {
-            document.getElementById("providerSelect").value = "grok";
-            document.getElementById("modelInput").value = defaultModels["grok"];
-          } else if (det.deepseek) {
-            document.getElementById("providerSelect").value = "deepseek";
-            document.getElementById("modelInput").value = defaultModels["deepseek"];
-          }
-          saveState();
-        }
 
         if (data.status === "running") {
           setRunningUI(data.active_agent, data.current_round);
