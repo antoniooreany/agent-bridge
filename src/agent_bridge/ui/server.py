@@ -1,4 +1,4 @@
-"""Lightweight Web UI Server for Agent Bridge with Rich Real-Time Telemetry."""
+"""Lightweight Web UI Server for Agent Bridge with Rich Real-Time Telemetry & Streaming."""
 
 from datetime import datetime
 import json
@@ -30,7 +30,6 @@ _is_running: bool = False
 _abort_requested: bool = False
 _active_agent: str = "Idle"
 _current_round: int = 0
-_start_time: Optional[float] = None
 
 
 class BridgeRequestHandler(SimpleHTTPRequestHandler):
@@ -144,7 +143,6 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 _active_agent = "ANTIGRAVITY CLI" if first_turn == "antigravity" else f"{provider.upper()}"
                 _events_queue = []
 
-                # Initial status notification
                 _events_queue.append({
                     "type": "status_update",
                     "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -159,13 +157,31 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     provider_adapter = ProviderFactory.create(config)
                     provider_display = f"{provider.upper()} ({config.get_effective_model()})"
 
+                    def _stream_logger(chunk_line: str):
+                        with _active_lock:
+                            _events_queue.append({
+                                "type": "stream_chunk",
+                                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                "line": chunk_line,
+                            })
+
                     if provider == PROVIDER_MOCK:
-                        def _mock_runner(msg, project_dir=None):
+                        def _mock_runner(msg, project_dir=None, stream_cb=None):
                             ctx = f" in {project_dir}" if project_dir else ""
+                            if stream_cb:
+                                stream_cb("Analyzing project files and codebase...")
+                                stream_cb("Evaluating tennis tournament engine rules...")
                             return f"[Antigravity CLI{ctx}] Received task: '{msg[:40]}...'. Running audit."
-                        antigravity_adapter = AntigravityAdapter(runner=_mock_runner, project_dir=project_dir)
+                        antigravity_adapter = AntigravityAdapter(
+                            runner=_mock_runner,
+                            project_dir=project_dir,
+                            stream_cb=_stream_logger,
+                        )
                     else:
-                        antigravity_adapter = AntigravityAdapter(project_dir=project_dir)
+                        antigravity_adapter = AntigravityAdapter(
+                            project_dir=project_dir,
+                            stream_cb=_stream_logger,
+                        )
 
                     def _on_turn_start_cb(round_idx, sender, receiver):
                         global _current_round, _active_agent

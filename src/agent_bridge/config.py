@@ -1,4 +1,4 @@
-"""Configuration loader for Agent Bridge."""
+"""Configuration loader for Agent Bridge with Multi-Key & Context support."""
 
 import os
 from dataclasses import dataclass, field
@@ -74,22 +74,34 @@ class BridgeConfig:
         provider = os.environ.get("BRIDGE_PROVIDER", "").lower()
 
         openai_key = os.environ.get("OPENAI_API_KEY")
+
+        # Collect Gemini keys from raw vars and numbered vars
+        gemini_keys: List[str] = []
         gemini_keys_raw = (
             os.environ.get("GEMINI_API_KEYS")
             or os.environ.get("GEMINI_API_KEY")
             or os.environ.get("GOOGLE_API_KEY")
         )
-        gemini_keys = (
-            [k.strip() for k in gemini_keys_raw.split(",") if k.strip()]
-            if gemini_keys_raw
-            else []
-        )
+        if gemini_keys_raw:
+            delimiters = [",", ";", chr(10), chr(13), " "]
+            temp_list = [gemini_keys_raw]
+            for delim in delimiters:
+                new_list = []
+                for item in temp_list:
+                    new_list.extend(item.split(delim))
+                temp_list = new_list
+            gemini_keys.extend([k.strip() for k in temp_list if k.strip()])
+
+        for idx in range(1, 10):
+            k = os.environ.get(f"GEMINI_API_KEY_{idx}") or os.environ.get(f"GOOGLE_API_KEY_{idx}")
+            if k and k.strip() and k.strip() not in gemini_keys:
+                gemini_keys.append(k.strip())
+
         anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
         perplexity_key = os.environ.get("PERPLEXITY_API_KEY")
         ollama_url = os.environ.get("OLLAMA_API_URL", OLLAMA_API_URL)
         project_dir = os.environ.get("BRIDGE_PROJECT_DIR") or os.getcwd()
 
-        # Auto-detect default provider if not explicitly specified
         if not provider:
             if gemini_keys:
                 provider = PROVIDER_GEMINI
@@ -103,7 +115,6 @@ class BridgeConfig:
                 f"Unsupported provider '{provider}'. Must be one of: {', '.join(SUPPORTED_PROVIDERS)}"
             )
 
-        # Provider-specific key validations
         if provider == PROVIDER_OPENAI and not openai_key:
             raise ConfigError("Environment variable OPENAI_API_KEY is required for openai provider.")
         if provider == PROVIDER_GEMINI and not gemini_keys:
@@ -111,7 +122,6 @@ class BridgeConfig:
 
         stop_word = os.environ.get("BRIDGE_STOP_WORD", DEFAULT_STOP_WORD)
 
-        # Determine default model for chosen provider
         default_model = DEFAULT_MOCK_MODEL
         if provider == PROVIDER_OPENAI:
             default_model = DEFAULT_OPENAI_MODEL

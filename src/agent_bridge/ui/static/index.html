@@ -81,6 +81,8 @@
     .msg-body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; color: var(--text); }
     .msg-footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
 
+    .live-stream-box { background: #0b1120; border: 1px dashed #334155; border-radius: 6px; padding: 10px 12px; font-family: monospace; font-size: 0.8rem; color: #38bdf8; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
+
     .btn-copy { background: #1e293b; border: 1px solid #334155; color: var(--text-muted); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; }
     .btn-copy:hover { color: var(--text); background: #334155; }
 
@@ -189,6 +191,12 @@
         <span id="liveTimer" style="font-family: monospace; color: var(--text-muted);">0.0s</span>
       </div>
 
+      <!-- Live Terminal Streaming Box -->
+      <div id="liveStreamCard" class="live-stream-box" style="display: none;">
+        <div style="color: var(--text-muted); font-size: 0.72rem; margin-bottom: 4px;">📡 LIVE PROCESS OUTPUT:</div>
+        <div id="liveStreamText"></div>
+      </div>
+
       <!-- Tab 1: Chat Stream -->
       <div id="messagesStream" class="messages-stream">
         <div id="emptyPlaceholder" style="text-align: center; color: var(--text-muted); margin-top: 80px;">
@@ -266,7 +274,6 @@
       }
     }
 
-    // Attach immediate real-time auto-saving to all form inputs
     function setupFormListeners() {
       const inputs = ["projectDirInput", "modelInput", "maxRoundsInput", "promptInput"];
       inputs.forEach(id => {
@@ -298,15 +305,12 @@
     }
 
     async function loadStatus() {
-      // 1. First restore everything from localStorage synchronously
       const hadSavedState = restoreState();
 
-      // 2. Fetch system status from backend
       try {
         const res = await fetch("/api/status");
         const data = await res.json();
         
-        // Only set default project dir if user hasn't typed one
         if (data.current_directory && !document.getElementById("projectDirInput").value) {
           document.getElementById("projectDirInput").value = data.current_directory;
           saveState();
@@ -341,8 +345,12 @@
           if (!pollInterval) {
             pollInterval = setInterval(fetchEvents, 800);
           }
+        } else {
+          resetControls();
         }
-      } catch (e) {}
+      } catch (e) {
+        resetControls();
+      }
     }
 
     async function startBridge() {
@@ -366,6 +374,8 @@
       setRunningUI("ANTIGRAVITY CLI", 1);
       document.getElementById("messagesStream").innerHTML = "";
       document.getElementById("auditTableBody").innerHTML = "";
+      document.getElementById("liveStreamText").innerText = "";
+      document.getElementById("liveStreamCard").style.display = "block";
       recordedEvents.length = 0;
       nextEventIdx = 0;
 
@@ -412,11 +422,16 @@
         }
 
         for (const ev of data.events) {
-          if (ev.type === "round") {
+          if (ev.type === "stream_chunk") {
+            const box = document.getElementById("liveStreamText");
+            box.innerText += ev.line + "\n";
+            document.getElementById("liveStreamCard").scrollTop = document.getElementById("liveStreamCard").scrollHeight;
+          } else if (ev.type === "round") {
             recordedEvents.push(ev);
             appendChatMessage(ev);
             appendAuditRow(ev);
             turnStartTime = Date.now();
+            document.getElementById("liveStreamText").innerText = "";
           } else if (ev.type === "finished") {
             const banner = document.createElement("div");
             banner.className = `banner ${ev.stopped_by_stop_word ? "success" : "error"}`;
@@ -425,12 +440,14 @@
               : `⚠️ Finished: ${ev.final_message || "Max rounds reached"}`;
             stream.appendChild(banner);
             stream.scrollTop = stream.scrollHeight;
+            document.getElementById("liveStreamCard").style.display = "none";
           } else if (ev.type === "error") {
             const banner = document.createElement("div");
             banner.className = "banner error";
             banner.innerText = `❌ Error: ${ev.message}`;
             stream.appendChild(banner);
             stream.scrollTop = stream.scrollHeight;
+            document.getElementById("liveStreamCard").style.display = "none";
           }
         }
 
