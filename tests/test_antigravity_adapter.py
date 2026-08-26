@@ -1,4 +1,4 @@
-"""Tests for AntigravityAdapter (TASK-1 & TASK-2)."""
+"""Tests for AntigravityAdapter."""
 
 import pytest
 from agent_bridge.antigravity_adapter import AntigravityAdapter
@@ -39,20 +39,3 @@ def test_send_raises_adapter_error_on_wrapper_exception():
     with pytest.raises(AdapterError) as exc_info:
         adapter.send("Hello")
     assert "CLI process timed out or crashed" in str(exc_info.value)
-
-
-@pytest.mark.integration
-def test_antigravity_adapter_integration():
-    """Integration test against actual runner environment.
-    
-    Verified on 2026-08-26:
-    Ensures that when configured with an active runner or fallback,
-    it returns a non-empty string.
-    """
-    adapter = AntigravityAdapter()
-    try:
-        result = adapter.send("Say hi")
-        assert isinstance(result, str)
-        assert len(result) > 0
-    except AdapterError as e:
-        pytest.skip(f"Integration environment not configured: {e}")

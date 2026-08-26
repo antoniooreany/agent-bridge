@@ -10,18 +10,20 @@ from agent_bridge.antigravity_adapter import AntigravityAdapter
 from agent_bridge.bridge_loop import BridgeLoop, LoopResult
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
+    DEFAULT_MAX_ROUNDS,
+    DEFAULT_STOP_WORD,
     DEFAULT_UI_HOST,
     DEFAULT_UI_PORT,
     HTTP_STATUS_BAD_REQUEST,
     HTTP_STATUS_NOT_FOUND,
     HTTP_STATUS_OK,
+    PROVIDER_MOCK,
     SUPPORTED_PROVIDERS,
 )
 from agent_bridge.providers.factory import ProviderFactory
 
 # Global state for background bridge execution
 _active_lock = threading.Lock()
-_active_thread: Optional[threading.Thread] = None
 _events_queue: List[Dict[str, Any]] = []
 _is_running: bool = False
 _abort_requested: bool = False
@@ -53,8 +55,6 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 "openai": bool(env_config.openai_api_key),
                 "gemini": len(env_config.gemini_api_keys) > 0,
                 "ollama": True,
-                "claude": bool(env_config.anthropic_api_key),
-                "perplexity": bool(env_config.perplexity_api_key),
             }
             with _active_lock:
                 running = _is_running
@@ -99,28 +99,24 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             if not prompt:
                 return self._send_json({"error": "Prompt cannot be empty"}, HTTP_STATUS_BAD_REQUEST)
 
-            provider = data.get("provider", "mock")
+            provider = data.get("provider", PROVIDER_MOCK)
             model = data.get("model")
-            stop_word = data.get("stop_word", "ЗАВершено")
-            max_rounds = int(data.get("max_rounds", 20))
+            stop_word = DEFAULT_STOP_WORD
+            max_rounds = int(data.get("max_rounds", DEFAULT_MAX_ROUNDS))
             first_turn = data.get("first_turn", "antigravity")
 
-            gemini_keys = data.get("gemini_keys") or []
-            if isinstance(gemini_keys, str):
-                gemini_keys = [k.strip() for k in gemini_keys.split(",") if k.strip()]
-
-            # Build config
+            # Exclusively pull secrets from backend OS environment variables
             env_config = BridgeConfig.load_from_env()
             config = BridgeConfig(
                 provider=provider,
-                model=model,
+                model=model or env_config.model,
                 stop_word=stop_word,
                 max_rounds=max_rounds,
-                openai_api_key=data.get("openai_api_key") or env_config.openai_api_key,
-                gemini_api_keys=gemini_keys or env_config.gemini_api_keys,
-                anthropic_api_key=data.get("anthropic_api_key") or env_config.anthropic_api_key,
-                perplexity_api_key=data.get("perplexity_api_key") or env_config.perplexity_api_key,
-                ollama_url=data.get("ollama_url") or env_config.ollama_url,
+                openai_api_key=env_config.openai_api_key,
+                gemini_api_keys=env_config.gemini_api_keys,
+                anthropic_api_key=env_config.anthropic_api_key,
+                perplexity_api_key=env_config.perplexity_api_key,
+                ollama_url=env_config.ollama_url,
             )
 
             # Start execution thread
@@ -135,7 +131,13 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 global _is_running
                 try:
                     provider_adapter = ProviderFactory.create(config)
-                    antigravity_adapter = AntigravityAdapter()
+                    
+                    if provider == PROVIDER_MOCK:
+                        def _mock_runner(msg):
+                            return f"[Antigravity CLI] Received task: '{msg[:40]}...'. Running audit."
+                        antigravity_adapter = AntigravityAdapter(runner=_mock_runner)
+                    else:
+                        antigravity_adapter = AntigravityAdapter()
 
                     def _progress_cb(round_idx, party, sent, recv):
                         with _active_lock:

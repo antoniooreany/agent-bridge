@@ -1,20 +1,62 @@
 """Antigravity CLI Adapter."""
 
+import os
+import shutil
+import subprocess
 from typing import Any, Callable, Optional
 from agent_bridge.exceptions import AdapterError
 
 
-def _default_runner(message: str) -> Any:
-    """Default runner attempting to use installed agy bridge or local CLI."""
-    try:
-        from agy_headless_bridge import agy_headless
-        return agy_headless(message)
-    except ImportError as exc:
+def find_agy_executable() -> Optional[str]:
+    """Locates the agy CLI binary on the system."""
+    path_from_shutil = shutil.which("agy") or shutil.which("agy.exe")
+    if path_from_shutil:
+        return path_from_shutil
+
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if local_app_data:
+        cand = os.path.join(local_app_data, "agy", "bin", "agy.exe")
+        if os.path.isfile(cand):
+            return cand
+
+    home = os.path.expanduser("~")
+    cand_home = os.path.join(home, "AppData", "Local", "agy", "bin", "agy.exe")
+    if os.path.isfile(cand_home):
+        return cand_home
+
+    return None
+
+
+def _default_runner(message: str) -> str:
+    """Executes the prompt using the local agy CLI binary."""
+    agy_path = find_agy_executable()
+    if not agy_path:
         raise AdapterError(
-            "agy_headless_bridge is not installed. Please provide a custom runner or install the package."
-        ) from exc
+            "Antigravity CLI ('agy') binary was not found in PATH or standard installation directory. "
+            "Please ensure Antigravity CLI is installed or provide a custom runner."
+        )
+
+    cmd = [agy_path, "-p", message, "--dangerously-skip-permissions"]
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise AdapterError(f"Antigravity CLI execution timed out: {exc}") from exc
     except Exception as exc:
-        raise AdapterError(f"Antigravity CLI runner execution failed: {exc}") from exc
+        raise AdapterError(f"Failed to spawn Antigravity CLI process: {exc}") from exc
+
+    if proc.returncode != 0:
+        err_msg = proc.stderr.strip() if proc.stderr else proc.stdout.strip()
+        raise AdapterError(f"Antigravity CLI exited with code {proc.returncode}: {err_msg}")
+
+    return proc.stdout.strip()
 
 
 def _extract_text(raw_response: Any) -> str:
