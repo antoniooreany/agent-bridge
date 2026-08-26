@@ -224,10 +224,7 @@
         </select>
       </div>
 
-      <div class="form-group">
-        <label>Exact Model ID / Custom Model</label>
-        <input type="text" id="modelInput" value="gemini-3.1-pro-preview">
-      </div>
+
 
       <div class="form-group">
         <label>Stop Condition Marker</label>
@@ -409,11 +406,13 @@
         presetSel.appendChild(opt);
       });
 
-      const customOpt = document.createElement("option");
-      customOpt.value = "CUSTOM";
-      customOpt.innerText = "Custom Model (specify in field below)";
-      if (!matched && selectedModel) customOpt.selected = true;
-      presetSel.appendChild(customOpt);
+      if (!matched && selectedModel && !selectedModel.includes("2.5-pro")) {
+        const customOpt = document.createElement("option");
+        customOpt.value = selectedModel;
+        customOpt.innerText = `${selectedModel} (Saved)`;
+        customOpt.selected = true;
+        presetSel.appendChild(customOpt);
+      }
     }
 
     function saveState() {
@@ -423,7 +422,7 @@
           custom_cli_command: document.getElementById("customCliInput").value,
           project_dir: document.getElementById("projectDirInput").value,
           provider: document.getElementById("providerSelect").value,
-          model: document.getElementById("modelInput").value,
+          model: document.getElementById("modelPresetSelect").value,
           max_rounds: document.getElementById("maxRoundsInput").value,
           prompt: document.getElementById("promptInput").value
         };
@@ -446,9 +445,6 @@
           document.getElementById("providerSelect").value = s.provider;
           updateModelPresets(s.provider, s.model || defaultModels[s.provider]);
         }
-        if (s.model && !s.model.includes("2.5-pro")) {
-          document.getElementById("modelInput").value = s.model;
-        }
         if (s.max_rounds) document.getElementById("maxRoundsInput").value = s.max_rounds;
         if (s.prompt) document.getElementById("promptInput").value = s.prompt;
         return true;
@@ -458,7 +454,7 @@
     }
 
     function setupFormListeners() {
-      const inputs = ["projectDirInput", "customCliInput", "modelInput", "maxRoundsInput", "promptInput"];
+      const inputs = ["projectDirInput", "customCliInput", "maxRoundsInput", "promptInput"];
       inputs.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
@@ -471,29 +467,7 @@
 
       const presetSel = document.getElementById("modelPresetSelect");
       if (presetSel) {
-        presetSel.addEventListener("change", () => {
-          if (presetSel.value !== "CUSTOM") {
-            document.getElementById("modelInput").value = presetSel.value;
-          }
-          saveState();
-        });
-      }
-
-      const modelInput = document.getElementById("modelInput");
-      if (modelInput) {
-        modelInput.addEventListener("input", () => {
-          const val = modelInput.value.trim();
-          let matched = false;
-          for (let opt of presetSel.options) {
-            if (opt.value === val) {
-              opt.selected = true;
-              matched = true;
-              break;
-            }
-          }
-          if (!matched) presetSel.value = "CUSTOM";
-          saveState();
-        });
+        presetSel.addEventListener("change", saveState);
       }
 
       const workerSel = document.getElementById("workerCliSelect");
@@ -509,7 +483,6 @@
         providerSel.addEventListener("change", () => {
           const p = providerSel.value;
           const defModel = defaultModels[p] || "";
-          document.getElementById("modelInput").value = defModel;
           updateModelPresets(p, defModel);
           saveState();
         });
@@ -555,14 +528,11 @@
         }
 
         const currP = document.getElementById("providerSelect").value;
-        const currM = document.getElementById("modelInput").value;
-        if (!hadSavedState || currM.includes("2.5-pro")) {
-          const bestModel = defaultModels[currP] || (modelsCatalog[currP] && modelsCatalog[currP][0].id);
-          document.getElementById("modelInput").value = bestModel;
-          updateModelPresets(currP, bestModel);
-        } else {
-          updateModelPresets(currP, currM);
-        }
+        const currM = document.getElementById("modelPresetSelect").value;
+        const bestModel = (!hadSavedState || !currM || currM.includes("2.5-pro")) 
+          ? (defaultModels[currP] || (modelsCatalog[currP] && modelsCatalog[currP][0].id))
+          : currM;
+        updateModelPresets(currP, bestModel);
 
         if (data.current_directory && !document.getElementById("projectDirInput").value) {
           document.getElementById("projectDirInput").value = data.current_directory;
@@ -612,7 +582,7 @@
         custom_cli_command: document.getElementById("customCliInput").value.trim(),
         project_dir: document.getElementById("projectDirInput").value.trim(),
         provider: document.getElementById("providerSelect").value,
-        model: document.getElementById("modelInput").value.trim(),
+        model: document.getElementById("modelPresetSelect").value.trim(),
         stop_word: "[[BRIDGE_DONE]]",
         max_rounds: parseInt(document.getElementById("maxRoundsInput").value) || 6,
         first_turn: "cli"
