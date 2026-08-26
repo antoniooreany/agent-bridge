@@ -4,25 +4,20 @@ import os
 from dataclasses import dataclass, field
 from typing import List, Optional
 from agent_bridge.constants import (
-    DEFAULT_CLAUDE_MODEL,
-    DEFAULT_GEMINI_MODEL,
     DEFAULT_HTTP_TIMEOUT_SECONDS,
     DEFAULT_MAX_ROUNDS,
     DEFAULT_MOCK_MODEL,
     DEFAULT_OLLAMA_MODEL,
     DEFAULT_OPENAI_MODEL,
-    DEFAULT_PERPLEXITY_MODEL,
     DEFAULT_ROUND_DELAY_SECONDS,
     DEFAULT_STOP_WORD,
     DEFAULT_UI_HOST,
     DEFAULT_UI_PORT,
     OLLAMA_API_URL,
-    PROVIDER_CLAUDE,
     PROVIDER_GEMINI,
     PROVIDER_MOCK,
     PROVIDER_OLLAMA,
     PROVIDER_OPENAI,
-    PROVIDER_PERPLEXITY,
     SUPPORTED_PROVIDERS,
 )
 from agent_bridge.exceptions import ConfigError
@@ -38,6 +33,7 @@ class BridgeConfig:
     max_rounds: int = DEFAULT_MAX_ROUNDS
     round_delay_seconds: float = DEFAULT_ROUND_DELAY_SECONDS
     timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS
+    project_dir: Optional[str] = None
 
     # API Keys
     openai_api_key: Optional[str] = None
@@ -55,10 +51,6 @@ class BridgeConfig:
         """Legacy/convenience property for single API key access."""
         if self.provider == PROVIDER_OPENAI:
             return self.openai_api_key or ""
-        if self.provider == PROVIDER_CLAUDE:
-            return self.anthropic_api_key or ""
-        if self.provider == PROVIDER_PERPLEXITY:
-            return self.perplexity_api_key or ""
         if self.provider == PROVIDER_GEMINI and self.gemini_api_keys:
             return self.gemini_api_keys[0]
         return ""
@@ -70,13 +62,10 @@ class BridgeConfig:
         if self.provider == PROVIDER_OPENAI:
             return DEFAULT_OPENAI_MODEL
         if self.provider == PROVIDER_GEMINI:
+            from agent_bridge.constants import DEFAULT_GEMINI_MODEL
             return DEFAULT_GEMINI_MODEL
         if self.provider == PROVIDER_OLLAMA:
             return DEFAULT_OLLAMA_MODEL
-        if self.provider == PROVIDER_CLAUDE:
-            return DEFAULT_CLAUDE_MODEL
-        if self.provider == PROVIDER_PERPLEXITY:
-            return DEFAULT_PERPLEXITY_MODEL
         return DEFAULT_MOCK_MODEL
 
     @classmethod
@@ -85,22 +74,27 @@ class BridgeConfig:
         provider = os.environ.get("BRIDGE_PROVIDER", "").lower()
 
         openai_key = os.environ.get("OPENAI_API_KEY")
-        gemini_keys_raw = os.environ.get("GEMINI_API_KEYS") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
-        gemini_keys = [k.strip() for k in gemini_keys_raw.split(",") if k.strip()] if gemini_keys_raw else []
+        gemini_keys_raw = (
+            os.environ.get("GEMINI_API_KEYS")
+            or os.environ.get("GEMINI_API_KEY")
+            or os.environ.get("GOOGLE_API_KEY")
+        )
+        gemini_keys = (
+            [k.strip() for k in gemini_keys_raw.split(",") if k.strip()]
+            if gemini_keys_raw
+            else []
+        )
         anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
         perplexity_key = os.environ.get("PERPLEXITY_API_KEY")
         ollama_url = os.environ.get("OLLAMA_API_URL", OLLAMA_API_URL)
+        project_dir = os.environ.get("BRIDGE_PROJECT_DIR") or os.getcwd()
 
         # Auto-detect default provider if not explicitly specified
         if not provider:
-            if perplexity_key:
-                provider = PROVIDER_PERPLEXITY
-            elif gemini_keys:
+            if gemini_keys:
                 provider = PROVIDER_GEMINI
             elif openai_key:
                 provider = PROVIDER_OPENAI
-            elif anthropic_key:
-                provider = PROVIDER_CLAUDE
             else:
                 provider = PROVIDER_MOCK
 
@@ -112,12 +106,8 @@ class BridgeConfig:
         # Provider-specific key validations
         if provider == PROVIDER_OPENAI and not openai_key:
             raise ConfigError("Environment variable OPENAI_API_KEY is required for openai provider.")
-        if provider == PROVIDER_CLAUDE and not anthropic_key:
-            raise ConfigError("Environment variable ANTHROPIC_API_KEY is required for claude provider.")
         if provider == PROVIDER_GEMINI and not gemini_keys:
             raise ConfigError("Environment variable GEMINI_API_KEY or GEMINI_API_KEYS is required for gemini provider.")
-        if provider == PROVIDER_PERPLEXITY and not perplexity_key:
-            raise ConfigError("Environment variable PERPLEXITY_API_KEY is required for perplexity provider.")
 
         stop_word = os.environ.get("BRIDGE_STOP_WORD", DEFAULT_STOP_WORD)
 
@@ -126,13 +116,10 @@ class BridgeConfig:
         if provider == PROVIDER_OPENAI:
             default_model = DEFAULT_OPENAI_MODEL
         elif provider == PROVIDER_GEMINI:
+            from agent_bridge.constants import DEFAULT_GEMINI_MODEL
             default_model = DEFAULT_GEMINI_MODEL
         elif provider == PROVIDER_OLLAMA:
             default_model = DEFAULT_OLLAMA_MODEL
-        elif provider == PROVIDER_CLAUDE:
-            default_model = DEFAULT_CLAUDE_MODEL
-        elif provider == PROVIDER_PERPLEXITY:
-            default_model = DEFAULT_PERPLEXITY_MODEL
 
         model = os.environ.get("BRIDGE_MODEL", default_model)
 
@@ -155,6 +142,7 @@ class BridgeConfig:
             max_rounds=max_rounds,
             round_delay_seconds=round_delay,
             timeout_seconds=timeout,
+            project_dir=project_dir,
             openai_api_key=openai_key,
             gemini_api_keys=gemini_keys,
             anthropic_api_key=anthropic_key,

@@ -1,5 +1,6 @@
-"""Antigravity CLI Adapter."""
+"""Antigravity CLI Adapter with Project Context Support."""
 
+import inspect
 import os
 import shutil
 import subprocess
@@ -27,8 +28,8 @@ def find_agy_executable() -> Optional[str]:
     return None
 
 
-def _default_runner(message: str) -> str:
-    """Executes the prompt using the local agy CLI binary."""
+def _default_runner(message: str, project_dir: Optional[str] = None) -> str:
+    """Executes the prompt using the local agy CLI binary in the specified project directory."""
     agy_path = find_agy_executable()
     if not agy_path:
         raise AdapterError(
@@ -36,11 +37,16 @@ def _default_runner(message: str) -> str:
             "Please ensure Antigravity CLI is installed or provide a custom runner."
         )
 
+    target_cwd = project_dir if (project_dir and os.path.isdir(project_dir)) else os.getcwd()
     cmd = [agy_path, "-p", message, "--dangerously-skip-permissions"]
+
+    if project_dir and os.path.isdir(project_dir):
+        cmd.extend(["--add-dir", project_dir])
 
     try:
         proc = subprocess.run(
             cmd,
+            cwd=target_cwd,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -48,7 +54,7 @@ def _default_runner(message: str) -> str:
             timeout=300,
         )
     except subprocess.TimeoutExpired as exc:
-        raise AdapterError(f"Antigravity CLI execution timed out: {exc}") from exc
+        raise AdapterError(f"Antigravity CLI execution timed out in {target_cwd}: {exc}") from exc
     except Exception as exc:
         raise AdapterError(f"Failed to spawn Antigravity CLI process: {exc}") from exc
 
@@ -71,15 +77,29 @@ def _extract_text(raw_response: Any) -> str:
 
 
 class AntigravityAdapter:
-    """Adapter for communicating with Antigravity CLI."""
+    """Adapter for communicating with Antigravity CLI within a target project context."""
 
-    def __init__(self, runner: Optional[Callable[[str], Any]] = None):
+    def __init__(
+        self,
+        runner: Optional[Callable[..., Any]] = None,
+        project_dir: Optional[str] = None,
+    ):
         self._runner = runner or _default_runner
+        self._project_dir = project_dir
+
+    @property
+    def project_dir(self) -> Optional[str]:
+        return self._project_dir
 
     def send(self, message: str) -> str:
         """Sends a message to Antigravity CLI and returns the normalized string response."""
         try:
-            raw_response = self._runner(message)
+            # Check runner signature to pass project_dir if supported
+            sig = inspect.signature(self._runner)
+            if len(sig.parameters) >= 2 or "project_dir" in sig.parameters:
+                raw_response = self._runner(message, project_dir=self._project_dir)
+            else:
+                raw_response = self._runner(message)
         except AdapterError:
             raise
         except Exception as exc:
