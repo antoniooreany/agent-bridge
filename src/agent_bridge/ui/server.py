@@ -1,4 +1,4 @@
-"""Lightweight Web UI Server for Agent Bridge with Rich Real-Time Telemetry & Streaming."""
+"""Lightweight Web UI Server for Agent Bridge with CLI Pool & Extended AI Providers."""
 
 from datetime import datetime
 import json
@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 from agent_bridge.antigravity_adapter import AntigravityAdapter
 from agent_bridge.bridge_loop import BridgeLoop, LoopEvent, LoopResult
+from agent_bridge.cli_pool.factory import CliFactory
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
     DEFAULT_MAX_ROUNDS,
@@ -53,12 +54,20 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/status":
             env_config = BridgeConfig.load_from_env()
-            detected = {
+            detected_providers = {
                 "mock": True,
-                "openai": bool(env_config.openai_api_key),
                 "gemini": len(env_config.gemini_api_keys) > 0,
+                "openai": bool(env_config.openai_api_key),
+                "grok": bool(env_config.grok_api_key),
+                "deepseek": bool(env_config.deepseek_api_key),
+                "openrouter": bool(env_config.openrouter_api_key),
+                "mistral": bool(env_config.mistral_api_key),
+                "claude": bool(env_config.anthropic_api_key),
+                "perplexity": bool(env_config.perplexity_api_key),
                 "ollama": True,
             }
+            detected_clis = CliFactory.detect_available_clis()
+
             with _active_lock:
                 running = _is_running
                 current_round = _current_round
@@ -69,7 +78,8 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 "current_round": current_round,
                 "active_agent": active_agent,
                 "current_directory": os.getcwd(),
-                "detected_providers": detected,
+                "detected_providers": detected_providers,
+                "detected_clis": detected_clis,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
                 "supported_providers": list(SUPPORTED_PROVIDERS),
             })
@@ -111,26 +121,36 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             if not prompt:
                 return self._send_json({"error": "Prompt cannot be empty"}, HTTP_STATUS_BAD_REQUEST)
 
+            worker_cli = data.get("worker_cli", "antigravity").lower().strip()
+            custom_cli_cmd = data.get("custom_cli_command", "").strip()
             provider = data.get("provider", PROVIDER_MOCK)
             model = data.get("model")
             project_dir = data.get("project_dir", "").strip() or os.getcwd()
             stop_word = DEFAULT_STOP_WORD
             max_rounds = int(data.get("max_rounds", DEFAULT_MAX_ROUNDS))
-            first_turn = data.get("first_turn", "antigravity")
+            first_turn = data.get("first_turn", "cli")
 
             env_config = BridgeConfig.load_from_env()
             config = BridgeConfig(
+                worker_cli=worker_cli,
+                custom_cli_command=custom_cli_cmd,
                 provider=provider,
-                model=model or env_config.model,
+                model=model or env_config.get_effective_model(),
                 stop_word=stop_word,
                 max_rounds=max_rounds,
                 project_dir=project_dir,
                 openai_api_key=env_config.openai_api_key,
                 gemini_api_keys=env_config.gemini_api_keys,
+                grok_api_key=env_config.grok_api_key,
+                deepseek_api_key=env_config.deepseek_api_key,
+                openrouter_api_key=env_config.openrouter_api_key,
+                mistral_api_key=env_config.mistral_api_key,
                 anthropic_api_key=env_config.anthropic_api_key,
                 perplexity_api_key=env_config.perplexity_api_key,
                 ollama_url=env_config.ollama_url,
             )
+
+            cli_display_name = f"{worker_cli.upper()} CLI" if worker_cli != "custom" else "CUSTOM CLI"
 
             with _active_lock:
                 if _is_running:
@@ -140,7 +160,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 _is_running = True
                 _abort_requested = False
                 _current_round = 1
-                _active_agent = "ANTIGRAVITY CLI" if first_turn == "antigravity" else f"{provider.upper()}"
+                _active_agent = cli_display_name if first_turn == "cli" else f"{provider.upper()}"
                 _events_queue = []
 
                 _events_queue.append({
@@ -148,7 +168,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "round": 1,
                     "active_agent": _active_agent,
-                    "message": f"Bridge loop initialized. Starting Turn 1 in context: {project_dir}",
+                    "message": f"Bridge loop initialized with [{cli_display_name} ➔ {provider.upper()}]. Context: {project_dir}",
                 })
 
             def _background_worker():
@@ -165,20 +185,27 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                                 "line": chunk_line,
                             })
 
-                    if provider == PROVIDER_MOCK:
+                    if provider == PROVIDER_MOCK and worker_cli == "mock":
                         def _mock_runner(msg, project_dir=None, stream_cb=None):
                             ctx = f" in {project_dir}" if project_dir else ""
                             if stream_cb:
-                                stream_cb("Analyzing project files and codebase...")
-                                stream_cb("Evaluating tennis tournament engine rules...")
-                            return f"[Antigravity CLI{ctx}] Received task: '{msg[:40]}...'. Running audit."
-                        antigravity_adapter = AntigravityAdapter(
+                                stream_cb("Analyzing project files and workspace...")
+                                stream_cb("Executing plan and verifying test suite...")
+                            return f"[{cli_display_name}{ctx}] Task received: '{msg[:40]}...'. Changes implemented."
+                        cli_adapter = AntigravityAdapter(
                             runner=_mock_runner,
                             project_dir=project_dir,
                             stream_cb=_stream_logger,
                         )
                     else:
-                        antigravity_adapter = AntigravityAdapter(
+                        cli_runner_instance = CliFactory.create(
+                            cli_type=worker_cli,
+                            custom_command=custom_cli_cmd,
+                            timeout_seconds=config.timeout_seconds,
+                            stream_cb=_stream_logger,
+                        )
+                        cli_adapter = AntigravityAdapter(
+                            runner=cli_runner_instance.run,
                             project_dir=project_dir,
                             stream_cb=_stream_logger,
                         )
@@ -211,7 +238,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                             })
 
                     loop = BridgeLoop(
-                        antigravity_adapter=antigravity_adapter,
+                        antigravity_adapter=cli_adapter,
                         perplexity_adapter=provider_adapter,
                         stop_word=stop_word,
                         max_rounds=max_rounds,
@@ -219,7 +246,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         on_turn_start=_on_turn_start_cb,
                         provider_name=provider_display,
                     )
-                    first_party = "antigravity" if first_turn == "antigravity" else "perplexity"
+                    first_party = "antigravity" if first_turn in ("cli", "antigravity") else "perplexity"
                     result: LoopResult = loop.run(initial_prompt=prompt, first_turn=first_party)
 
                     with _active_lock:

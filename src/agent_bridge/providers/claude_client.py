@@ -12,7 +12,7 @@ from agent_bridge.constants import (
     HTTP_STATUS_OK,
     HTTP_STATUS_UNAUTHORIZED,
 )
-from agent_bridge.exceptions import AdapterError
+from agent_bridge.exceptions import AdapterError, ProviderError
 
 
 def _extract_content(response_data: Any) -> str:
@@ -35,25 +35,30 @@ class ClaudeClient:
 
     def __init__(
         self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
         api_url: str = CLAUDE_API_URL,
         timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
     ):
+        self.api_key = api_key
+        self.model = model or DEFAULT_CLAUDE_MODEL
         self._api_url = api_url
         self._timeout_seconds = timeout_seconds
 
     def send(
         self,
         message: str,
-        api_key: str,
+        api_key: Optional[str] = None,
         model: Optional[str] = None,
     ) -> str:
         """Sends message to Claude API and returns the extracted content string."""
-        if not api_key:
+        effective_key = api_key or self.api_key
+        if not effective_key:
             raise AdapterError("Anthropic API key cannot be empty.")
 
-        chosen_model = model or DEFAULT_CLAUDE_MODEL
+        chosen_model = model or self.model or DEFAULT_CLAUDE_MODEL
         headers = {
-            "x-api-key": api_key,
+            "x-api-key": effective_key,
             "anthropic-version": CLAUDE_API_VERSION,
             "Content-Type": "application/json",
         }
