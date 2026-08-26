@@ -32,7 +32,14 @@ class AntigravityRunner(BaseCliRunner):
         project_dir: Optional[str] = None,
         stream_cb: Optional[Callable[[str], None]] = None,
     ) -> str:
-        cmd = [self.bin_path, "-p", prompt, "--disable-slash-commands", "--output-format", "text", "--effort", "low"]
+        cmd = [
+            self.bin_path,
+            "-p", prompt,
+            "--dangerously-skip-permissions",
+            "--disable-slash-commands",
+            "--output-format", "text",
+            "--effort", "low",
+        ]
         if project_dir:
             cmd.extend(["--add-dir", project_dir])
         return self._execute_command(cmd, project_dir=project_dir, stream_cb=stream_cb)

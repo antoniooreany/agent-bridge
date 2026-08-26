@@ -1,9 +1,10 @@
-"""Lightweight Web UI Server for Agent Bridge with Models Catalog & Extended Providers."""
+"""Lightweight Web UI Server for Agent Bridge with Comprehensive Telemetry & System Logs."""
 
 from datetime import datetime
 import json
 import os
 import threading
+import traceback
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
@@ -25,13 +26,26 @@ from agent_bridge.constants import (
 )
 from agent_bridge.providers.factory import ProviderFactory
 
-# Global state for background bridge execution
 _active_lock = threading.Lock()
 _events_queue: List[Dict[str, Any]] = []
 _is_running: bool = False
 _abort_requested: bool = False
 _active_agent: str = "Idle"
 _current_round: int = 0
+
+
+def _emit_log(level: str, source: str, message: str, meta: Optional[Dict[str, Any]] = None):
+    """Appends a structured log event to the global telemetry stream."""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    with _active_lock:
+        _events_queue.append({
+            "type": "log_line",
+            "level": level.upper(),
+            "source": source,
+            "message": message,
+            "timestamp": timestamp,
+            "meta": meta or {},
+        })
 
 
 class BridgeRequestHandler(SimpleHTTPRequestHandler):
@@ -176,17 +190,13 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 _active_agent = cli_display_name if first_turn == "cli" else f"{provider.upper()}"
                 _events_queue = []
 
-                _events_queue.append({
-                    "type": "status_update",
-                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "round": 1,
-                    "active_agent": _active_agent,
-                    "message": f"Bridge loop initialized with [{cli_display_name} ➔ {provider.upper()}]. Context: {project_dir}",
-                })
+            _emit_log("INFO", "SYSTEM", f"Bridge loop initialized. Route: [{cli_display_name} ➔ {provider.upper()}]. Context: {project_dir}")
+            _emit_log("INFO", "CONFIG", f"Model: {config.get_effective_model()} | Max Rounds: {max_rounds} | Stop Word: {stop_word}")
 
             def _background_worker():
                 global _is_running, _current_round, _active_agent
                 try:
+                    _emit_log("INFO", "PROVIDER", f"Initializing provider client for '{provider}'...")
                     provider_adapter = ProviderFactory.create(config)
                     provider_display = f"{provider.upper()} ({config.get_effective_model()})"
 
@@ -194,9 +204,11 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         with _active_lock:
                             _events_queue.append({
                                 "type": "stream_chunk",
-                                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3],
                                 "line": chunk_line,
                             })
+
+                    _emit_log("INFO", "CLI", f"Setting up {worker_cli.upper()} runner (workspace: {project_dir})...")
 
                     if provider == PROVIDER_MOCK and worker_cli == "mock":
                         def _mock_runner(msg, project_dir=None, stream_cb=None):
@@ -228,13 +240,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         with _active_lock:
                             _current_round = round_idx
                             _active_agent = sender
-                            _events_queue.append({
-                                "type": "status_update",
-                                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                                "round": round_idx,
-                                "active_agent": sender,
-                                "message": f"Round {round_idx}: {sender} is generating response for {receiver}...",
-                            })
+                        _emit_log("INFO", "LOOP", f"=== Round {round_idx} Turn Start: [{sender} ➔ {receiver}] ===")
 
                     def _progress_cb(event: LoopEvent):
                         with _active_lock:
@@ -249,6 +255,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                                 "duration_seconds": event.duration_seconds,
                                 "char_count": len(event.received_message),
                             })
+                        _emit_log("INFO", "EXCHANGE", f"Round {event.round_idx} finished in {event.duration_seconds}s. Transferred {len(event.received_message)} chars.")
 
                     loop = BridgeLoop(
                         antigravity_adapter=cli_adapter,
@@ -260,6 +267,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         provider_name=provider_display,
                     )
                     first_party = "antigravity" if first_turn in ("cli", "antigravity") else "perplexity"
+                    _emit_log("INFO", "LOOP", f"Starting bi-directional loop. First turn: {first_party.upper()}")
                     result: LoopResult = loop.run(initial_prompt=prompt, first_turn=first_party)
 
                     with _active_lock:
@@ -271,17 +279,23 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                             "total_rounds": result.total_rounds,
                             "final_message": result.final_message,
                         })
+                    _emit_log("INFO", "FINISH", f"Bridge loop concluded. Total Rounds: {result.total_rounds}, Stopped by marker: {result.stopped_by_stop_word}")
+
                 except Exception as exc:
+                    err_msg = str(exc)
+                    tb_str = traceback.format_exc()
+                    _emit_log("ERROR", "EXCEPTION", f"Fatal error in bridge loop: {err_msg}", {"traceback": tb_str})
                     with _active_lock:
                         _events_queue.append({
                             "type": "error",
                             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                            "message": str(exc),
+                            "message": err_msg,
                         })
                 finally:
                     with _active_lock:
                         _is_running = False
                         _active_agent = "Idle"
+                    _emit_log("INFO", "SYSTEM", "Bridge worker thread terminated. State reset to Idle.")
 
             t = threading.Thread(target=_background_worker, daemon=True)
             t.start()
@@ -301,6 +315,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     "total_rounds": 0,
                     "final_message": "Execution halted by user request.",
                 })
+            _emit_log("WARN", "USER", "User requested abort of running bridge execution.")
             return self._send_json({"status": "stopped"})
 
         self.send_error(HTTP_STATUS_NOT_FOUND, "Endpoint not found")
