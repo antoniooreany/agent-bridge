@@ -32,8 +32,8 @@
     .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: blink 1.2s infinite ease-in-out; }
     @keyframes blink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.3; transform: scale(0.8); } }
 
-    .layout { display: grid; grid-template-columns: 370px 1fr; gap: 18px; flex: 1; min-height: 750px; }
-    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+    .layout { display: grid; grid-template-columns: 410px 1fr; gap: 18px; flex: 1; min-height: 750px; }
+    @media (max-width: 1024px) { .layout { grid-template-columns: 1fr; } }
 
     .panel { background: var(--card-bg); border: 1px solid var(--panel-border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
     .panel h2 { font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
@@ -44,7 +44,8 @@
     input:focus, select:focus, textarea:focus { border-color: var(--primary); }
     textarea { resize: vertical; min-height: 90px; }
 
-    .env-status-box { background: #090d16; border: 1px solid var(--panel-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; }
+    .env-status-box { background: #090d16; border: 1px solid var(--panel-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 0.78rem; }
+    .env-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .env-row { display: flex; justify-content: space-between; align-items: center; }
     .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .dot.green { background-color: var(--success); }
@@ -112,25 +113,82 @@
     <div class="panel">
       <h2>⚙ Configuration</h2>
 
-      <!-- Environment Secrets Status Box -->
+      <!-- Environment & CLI Status Box -->
       <div class="env-status-box">
-        <div style="font-weight: 700; color: var(--text); margin-bottom: 2px;">🔐 Global Secrets Status</div>
-        <div class="env-row">
-          <span>Google Gemini:</span>
-          <span id="geminiEnvStatus"><span class="dot gray"></span> Checking...</span>
+        <div style="font-weight: 700; color: var(--text); margin-bottom: 2px;">💻 CLI Pool & System Tools</div>
+        <div class="env-grid" style="margin-bottom: 6px;">
+          <div class="env-row">
+            <span>Antigravity:</span>
+            <span id="cliAgyStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>Claude Code:</span>
+            <span id="cliClaudeStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>GitHub Copilot:</span>
+            <span id="cliCopilotStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>Aider CLI:</span>
+            <span id="cliAiderStatus"><span class="dot gray"></span> ...</span>
+          </div>
         </div>
-        <div class="env-row">
-          <span>OpenAI (ChatGPT):</span>
-          <span id="openaiEnvStatus"><span class="dot gray"></span> Checking...</span>
+
+        <div style="font-weight: 700; color: var(--text); margin-bottom: 2px; border-top: 1px solid var(--panel-border); padding-top: 4px;">🔐 Detected AI Secrets</div>
+        <div class="env-grid">
+          <div class="env-row">
+            <span>Gemini:</span>
+            <span id="geminiEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>OpenAI:</span>
+            <span id="openaiEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>Grok (xAI):</span>
+            <span id="grokEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>DeepSeek:</span>
+            <span id="deepseekEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>OpenRouter:</span>
+            <span id="openrouterEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>Mistral AI:</span>
+            <span id="mistralEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>Claude:</span>
+            <span id="claudeEnvStatus"><span class="dot gray"></span> ...</span>
+          </div>
+          <div class="env-row">
+            <span>Ollama:</span>
+            <span><span class="dot green"></span> Ready</span>
+          </div>
         </div>
-        <div class="env-row">
-          <span>Ollama (Local):</span>
-          <span><span class="dot green"></span> Ready (Local Daemon)</span>
-        </div>
-        <div class="env-row">
-          <span>Mock (Offline):</span>
-          <span><span class="dot green"></span> Ready (Deterministic)</span>
-        </div>
+      </div>
+
+      <!-- Side 1: CLI Worker Agent -->
+      <div class="form-group">
+        <label>🛠 Side 1: CLI Builder / Worker</label>
+        <select id="workerCliSelect">
+          <option value="antigravity">Google Antigravity CLI (agy)</option>
+          <option value="claude">Anthropic Claude Code CLI (claude)</option>
+          <option value="copilot">GitHub Copilot CLI (gh copilot)</option>
+          <option value="aider">Aider Pair Programmer (aider)</option>
+          <option value="llm">LLM / Simon Willison CLI (llm)</option>
+          <option value="custom">Custom CLI Runner (Template)</option>
+        </select>
+      </div>
+
+      <!-- Custom CLI Command Template (hidden unless custom selected) -->
+      <div class="form-group" id="customCliGroup" style="display: none;">
+        <label>Custom Command Template</label>
+        <input type="text" id="customCliInput" placeholder='my-cli -p "{prompt}" --dir "{project_dir}"'>
       </div>
 
       <!-- Project Context Directory -->
@@ -139,11 +197,17 @@
         <input type="text" id="projectDirInput" placeholder="C:\path\to\project">
       </div>
 
+      <!-- Side 2: AI Reviewer -->
       <div class="form-group">
-        <label>AI Reviewer / Provider</label>
+        <label>🧠 Side 2: AI Reviewer / Architect</label>
         <select id="providerSelect">
           <option value="gemini">Google Gemini (Multi-Key Rotation)</option>
           <option value="openai">OpenAI (ChatGPT)</option>
+          <option value="grok">xAI (Grok-2)</option>
+          <option value="deepseek">DeepSeek (V3 / R1)</option>
+          <option value="openrouter">OpenRouter (Claude/Llama/Gemini)</option>
+          <option value="mistral">Mistral AI (Codestral)</option>
+          <option value="claude">Anthropic Claude</option>
           <option value="ollama">Ollama (Local Daemon)</option>
           <option value="mock">Mock (Offline Simulation)</option>
         </select>
@@ -166,7 +230,7 @@
 
       <div class="form-group">
         <label>Initial Prompt / Task</label>
-        <textarea id="promptInput" placeholder="Enter task instructions for Antigravity and AI Reviewer..."></textarea>
+        <textarea id="promptInput" placeholder="Enter task instructions for Worker CLI and AI Reviewer..."></textarea>
       </div>
 
       <div class="btn-group">
@@ -186,7 +250,7 @@
       <div id="activeBanner" class="active-agent-banner hidden">
         <div style="display: flex; align-items: center; gap: 8px;">
           <span class="pulse-dot"></span>
-          <span id="activeAgentText">Antigravity CLI is generating response...</span>
+          <span id="activeAgentText">CLI is generating response...</span>
         </div>
         <span id="liveTimer" style="font-family: monospace; color: var(--text-muted);">0.0s</span>
       </div>
@@ -239,15 +303,22 @@
     const defaultModels = {
       gemini: "gemini-2.5-pro",
       openai: "gpt-4o",
+      grok: "grok-2-latest",
+      deepseek: "deepseek-chat",
+      openrouter: "anthropic/claude-3.7-sonnet",
+      mistral: "codestral-latest",
+      claude: "claude-3-7-sonnet-20250219",
       ollama: "qwen2.5-coder",
       mock: "mock-agent-v1"
     };
 
-    const STATE_KEY = "AGENT_BRIDGE_PERSISTENT_FORM_STATE_V1";
+    const STATE_KEY = "AGENT_BRIDGE_PERSISTENT_FORM_STATE_V2";
 
     function saveState() {
       try {
         const state = {
+          worker_cli: document.getElementById("workerCliSelect").value,
+          custom_cli_command: document.getElementById("customCliInput").value,
           project_dir: document.getElementById("projectDirInput").value,
           provider: document.getElementById("providerSelect").value,
           model: document.getElementById("modelInput").value,
@@ -263,6 +334,11 @@
         const raw = localStorage.getItem(STATE_KEY);
         if (!raw) return false;
         const s = JSON.parse(raw);
+        if (s.worker_cli) {
+          document.getElementById("workerCliSelect").value = s.worker_cli;
+          document.getElementById("customCliGroup").style.display = s.worker_cli === "custom" ? "flex" : "none";
+        }
+        if (s.custom_cli_command) document.getElementById("customCliInput").value = s.custom_cli_command;
         if (s.project_dir) document.getElementById("projectDirInput").value = s.project_dir;
         if (s.provider) document.getElementById("providerSelect").value = s.provider;
         if (s.model) document.getElementById("modelInput").value = s.model;
@@ -275,7 +351,7 @@
     }
 
     function setupFormListeners() {
-      const inputs = ["projectDirInput", "modelInput", "maxRoundsInput", "promptInput"];
+      const inputs = ["projectDirInput", "customCliInput", "modelInput", "maxRoundsInput", "promptInput"];
       inputs.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
@@ -285,6 +361,14 @@
           el.addEventListener("paste", saveState);
         }
       });
+
+      const workerSel = document.getElementById("workerCliSelect");
+      if (workerSel) {
+        workerSel.addEventListener("change", () => {
+          document.getElementById("customCliGroup").style.display = workerSel.value === "custom" ? "flex" : "none";
+          saveState();
+        });
+      }
 
       const sel = document.getElementById("providerSelect");
       if (sel) {
@@ -304,6 +388,16 @@
       document.getElementById("auditLogView").style.display = tab === 'audit' ? 'block' : 'none';
     }
 
+    function updateBadge(elId, isDetected, countText) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (isDetected) {
+        el.innerHTML = `<span class="dot green"></span> ${countText || "Installed"}`;
+      } else {
+        el.innerHTML = `<span class="dot gray"></span> Not in PATH`;
+      }
+    }
+
     async function loadStatus() {
       const hadSavedState = restoreState();
 
@@ -316,28 +410,36 @@
           saveState();
         }
 
-        const geminiEl = document.getElementById("geminiEnvStatus");
-        if (data.detected_providers.gemini) {
-          geminiEl.innerHTML = `<span class="dot green"></span> ${data.gemini_keys_count} key(s) configured`;
-          if (!hadSavedState) {
+        const clis = data.detected_clis || {};
+        updateBadge("cliAgyStatus", clis.antigravity);
+        updateBadge("cliClaudeStatus", clis.claude);
+        updateBadge("cliCopilotStatus", clis.copilot);
+        updateBadge("cliAiderStatus", clis.aider);
+
+        const det = data.detected_providers || {};
+        updateBadge("geminiEnvStatus", det.gemini, `${data.gemini_keys_count} key(s)`);
+        updateBadge("openaiEnvStatus", det.openai, "Ready");
+        updateBadge("grokEnvStatus", det.grok, "Ready");
+        updateBadge("deepseekEnvStatus", det.deepseek, "Ready");
+        updateBadge("openrouterEnvStatus", det.openrouter, "Ready");
+        updateBadge("mistralEnvStatus", det.mistral, "Ready");
+        updateBadge("claudeEnvStatus", det.claude, "Ready");
+
+        if (!hadSavedState) {
+          if (det.gemini) {
             document.getElementById("providerSelect").value = "gemini";
             document.getElementById("modelInput").value = defaultModels["gemini"];
-            saveState();
-          }
-        } else {
-          geminiEl.innerHTML = `<span class="dot gray"></span> Not found in ENV`;
-        }
-
-        const openaiEl = document.getElementById("openaiEnvStatus");
-        if (data.detected_providers.openai) {
-          openaiEl.innerHTML = `<span class="dot green"></span> OPENAI_API_KEY present`;
-          if (!data.detected_providers.gemini && !hadSavedState) {
+          } else if (det.openai) {
             document.getElementById("providerSelect").value = "openai";
             document.getElementById("modelInput").value = defaultModels["openai"];
-            saveState();
+          } else if (det.grok) {
+            document.getElementById("providerSelect").value = "grok";
+            document.getElementById("modelInput").value = defaultModels["grok"];
+          } else if (det.deepseek) {
+            document.getElementById("providerSelect").value = "deepseek";
+            document.getElementById("modelInput").value = defaultModels["deepseek"];
           }
-        } else {
-          openaiEl.innerHTML = `<span class="dot gray"></span> Not found in ENV`;
+          saveState();
         }
 
         if (data.status === "running") {
@@ -361,17 +463,20 @@
         return;
       }
 
+      const workerCli = document.getElementById("workerCliSelect").value;
       const payload = {
         prompt: prompt,
+        worker_cli: workerCli,
+        custom_cli_command: document.getElementById("customCliInput").value.trim(),
         project_dir: document.getElementById("projectDirInput").value.trim(),
         provider: document.getElementById("providerSelect").value,
         model: document.getElementById("modelInput").value.trim(),
         stop_word: "[[BRIDGE_DONE]]",
         max_rounds: parseInt(document.getElementById("maxRoundsInput").value) || 6,
-        first_turn: "antigravity"
+        first_turn: "cli"
       };
 
-      setRunningUI("ANTIGRAVITY CLI", 1);
+      setRunningUI(`${workerCli.toUpperCase()} CLI`, 1);
       document.getElementById("messagesStream").innerHTML = "";
       document.getElementById("auditTableBody").innerHTML = "";
       document.getElementById("liveStreamText").innerText = "";
@@ -462,13 +567,13 @@
     function appendChatMessage(ev) {
       const stream = document.getElementById("messagesStream");
       const card = document.createElement("div");
-      const isAgy = ev.sender.includes("ANTIGRAVITY");
+      const isCli = ev.sender.includes("CLI") || ev.sender.includes("ANTIGRAVITY") || ev.sender.includes("CLAUDE") || ev.sender.includes("COPILOT") || ev.sender.includes("AIDER");
 
-      card.className = `msg-card ${isAgy ? "antigravity" : "ai"}`;
+      card.className = `msg-card ${isCli ? "antigravity" : "ai"}`;
       card.innerHTML = `
         <div class="msg-meta-header">
-          <span class="route-badge ${isAgy ? "badge-agy" : "badge-ai"}">
-            ${isAgy ? "💻 " : "🧠 "} [${escapeHtml(ev.sender)}] ➔ [${escapeHtml(ev.receiver)}]
+          <span class="route-badge ${isCli ? "badge-agy" : "badge-ai"}">
+            ${isCli ? "💻 " : "🧠 "} [${escapeHtml(ev.sender)}] ➔ [${escapeHtml(ev.receiver)}]
           </span>
           <span class="msg-time">⏱ ${ev.timestamp} | Round ${ev.round}</span>
         </div>

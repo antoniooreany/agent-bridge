@@ -16,17 +16,23 @@ class OllamaClient:
 
     def __init__(
         self,
+        model: str = DEFAULT_OLLAMA_MODEL,
         api_url: str = OLLAMA_OPENAI_COMPAT_URL,
+        endpoint_url: Optional[str] = None,
         timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
     ):
-        self._api_url = api_url
+        self.model = model or DEFAULT_OLLAMA_MODEL
+        self._api_url = endpoint_url or api_url or OLLAMA_OPENAI_COMPAT_URL
         self._timeout_seconds = timeout_seconds
-        self._transport = OpenAICompatibleTransport(base_url=api_url, timeout_seconds=timeout_seconds)
+        self._transport = OpenAICompatibleTransport(
+            endpoint_url=self._api_url,
+            timeout_seconds=timeout_seconds,
+            provider_label="Ollama Local",
+        )
 
     def check_health(self) -> bool:
         """Verifies that the local Ollama daemon is reachable."""
         try:
-            # Check base server
             base_url = self._api_url.rsplit("/v1", 1)[0]
             r = requests.get(base_url, timeout=3.0)
             return r.status_code == 200
@@ -39,7 +45,7 @@ class OllamaClient:
         model: Optional[str] = None,
     ) -> str:
         """Sends message to local Ollama daemon and returns response text."""
-        chosen_model = model or DEFAULT_OLLAMA_MODEL
+        chosen_model = model or self.model or DEFAULT_OLLAMA_MODEL
         try:
             return self._transport.send(message=message, model=chosen_model, api_key="ollama")
         except ProviderError as exc:
