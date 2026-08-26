@@ -27,12 +27,8 @@
 
 ```powershell
 # Clone repository
-if (!(Test-Path "agent-bridge")) { git clone https://github.com/antoniooreany/agent-bridge.git }
+git clone https://github.com/antoniooreany/agent-bridge.git
 cd agent-bridge
-
-# Create & activate virtual environment (or let run.ps1 handle it automatically later)
-if (!(Test-Path ".venv")) { python -m venv .venv }
-.venv\Scripts\pip install -q -r requirements.txt
 ```
 
 ### 2. Launching Interactive Web Dashboard (UI)
@@ -82,8 +78,7 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."
 ## 🧪 Testing (TDD)
 
 ```powershell
-if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
-.venv\Scripts\pytest
+.\run.ps1 test
 ```
 
 ---

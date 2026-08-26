@@ -7,4 +7,8 @@ fi
 
 .venv/bin/pip install -q -r requirements.txt
 
-.venv/bin/python -m agent_bridge.cli "$@"
+if [ "$1" = "test" ]; then
+    .venv/bin/pytest
+else
+    .venv/bin/python -m agent_bridge.cli "$@"
+fi

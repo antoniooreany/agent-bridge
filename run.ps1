@@ -11,5 +11,9 @@ if (-not (Test-Path ".venv")) {
 # Install dependencies silently
 .venv\Scripts\pip install -q -r requirements.txt
 
-# Run the CLI passing all arguments
-.venv\Scripts\python -m agent_bridge.cli @CommandArgs
+if ($CommandArgs.Count -gt 0 -and $CommandArgs[0] -eq "test") {
+    .venv\Scripts\pytest
+} else {
+    # Run the CLI passing all arguments
+    .venv\Scripts\python -m agent_bridge.cli @CommandArgs
+}
