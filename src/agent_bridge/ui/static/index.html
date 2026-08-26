@@ -3,109 +3,142 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Agent Bridge Dashboard</title>
+  <title>Agent Bridge Live Console</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card-bg: #1e293b;
+      --bg: #090d16;
+      --card-bg: #131b2e;
+      --panel-border: #1e293b;
       --primary: #38bdf8;
       --primary-hover: #0284c7;
       --text: #f8fafc;
       --text-muted: #94a3b8;
-      --border: #334155;
       --success: #4ade80;
       --error: #f87171;
+      --agy-accent: #0284c7;
+      --ai-accent: #9333ea;
+      --agy-bubble: #0f172a;
+      --ai-bubble: #1f1035;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: var(--bg); color: var(--text); padding: 24px; min-height: 100vh; display: flex; flex-direction: column; gap: 20px; }
-    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
-    header h1 { font-size: 1.5rem; color: var(--primary); display: flex; align-items: center; gap: 8px; }
-    .status-badge { font-size: 0.85rem; padding: 5px 12px; border-radius: 9999px; background: #334155; font-weight: 600; }
-    .status-badge.running { background: #065f46; color: #6ee7b7; animation: pulse 2s infinite; }
-    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding: 20px; min-height: 100vh; display: flex; flex-direction: column; gap: 16px; }
     
-    .layout { display: grid; grid-template-columns: 380px 1fr; gap: 20px; flex: 1; }
-    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--panel-border); padding-bottom: 14px; }
+    header h1 { font-size: 1.4rem; color: var(--primary); display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: -0.5px; }
     
-    .panel { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-    .panel h2 { font-size: 1.1rem; color: var(--text); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-    
-    .form-group { display: flex; flex-direction: column; gap: 6px; }
-    label { font-size: 0.85rem; color: var(--text-muted); font-weight: 500; }
-    input, select, textarea { background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 9px 12px; border-radius: 6px; font-size: 0.9rem; outline: none; }
+    .stats-bar { display: flex; gap: 12px; align-items: center; }
+    .status-badge { font-size: 0.82rem; padding: 5px 12px; border-radius: 9999px; background: #1e293b; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .status-badge.running { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: blink 1.2s infinite ease-in-out; }
+    @keyframes blink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.3; transform: scale(0.8); } }
+
+    .layout { display: grid; grid-template-columns: 370px 1fr; gap: 18px; flex: 1; min-height: 750px; }
+    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+
+    .panel { background: var(--card-bg); border: 1px solid var(--panel-border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .panel h2 { font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    input, select, textarea { background: #090d16; border: 1px solid var(--panel-border); color: var(--text); padding: 9px 12px; border-radius: 6px; font-size: 0.88rem; outline: none; transition: border-color 0.2s; }
     input:focus, select:focus, textarea:focus { border-color: var(--primary); }
-    textarea { resize: vertical; min-height: 90px; }
-    
-    .env-status-box { background: #0b1120; border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; }
+    textarea { resize: vertical; min-height: 80px; }
+
+    .env-status-box { background: #090d16; border: 1px solid var(--panel-border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; }
     .env-row { display: flex; justify-content: space-between; align-items: center; }
-    .env-indicator { display: flex; align-items: center; gap: 6px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .dot.green { background-color: var(--success); box-shadow: 0 0 6px rgba(74, 222, 128, 0.5); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .dot.green { background-color: var(--success); }
     .dot.gray { background-color: var(--text-muted); }
-    
-    .btn-group { display: flex; gap: 10px; margin-top: 8px; }
-    button { cursor: pointer; font-weight: 600; padding: 11px 16px; border-radius: 6px; border: none; font-size: 0.95rem; transition: 0.2s; flex: 1; }
-    .btn-primary { background: var(--primary); color: #0f172a; }
+
+    .btn-group { display: flex; gap: 10px; margin-top: 4px; }
+    button { cursor: pointer; font-weight: 600; padding: 10px 14px; border-radius: 6px; border: none; font-size: 0.9rem; transition: 0.2s; flex: 1; }
+    .btn-primary { background: var(--primary); color: #090d16; }
     .btn-primary:hover { background: var(--primary-hover); }
-    .btn-danger { background: var(--error); color: #0f172a; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    
-    .chat-container { display: flex; flex-direction: column; height: 720px; }
-    .messages-stream { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 14px; background: #0b1120; border-radius: 8px; border: 1px solid var(--border); }
-    
-    .msg-card { padding: 14px; border-radius: 8px; max-width: 92%; font-size: 0.92rem; line-height: 1.5; word-break: break-word; white-space: pre-wrap; }
-    .msg-card.antigravity { align-self: flex-start; background: #1e293b; border-left: 4px solid #38bdf8; }
-    .msg-card.ai { align-self: flex-end; background: #2e1065; border-right: 4px solid #c084fc; }
-    .msg-header { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
-    .msg-badge { font-weight: bold; text-transform: uppercase; color: var(--primary); }
-    .msg-card.ai .msg-badge { color: #c084fc; }
-    
-    .banner { padding: 12px; border-radius: 8px; font-size: 0.9rem; text-align: center; font-weight: 600; }
+    .btn-danger { background: var(--error); color: #090d16; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* Live Stream & Tabs */
+    .tab-bar { display: flex; gap: 8px; border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; }
+    .tab-btn { background: none; border: 1px solid transparent; color: var(--text-muted); padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; flex: none; }
+    .tab-btn.active { background: #1e293b; color: var(--text); border-color: var(--panel-border); }
+
+    .active-agent-banner { background: #1e293b; border-left: 4px solid var(--primary); padding: 10px 14px; border-radius: 6px; font-size: 0.85rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .active-agent-banner.hidden { display: none; }
+
+    .messages-stream { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 14px; background: #070a12; border-radius: 8px; border: 1px solid var(--panel-border); max-height: 640px; }
+
+    /* Rich Message Cards */
+    .msg-card { padding: 14px 16px; border-radius: 10px; max-width: 92%; display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; border: 1px solid transparent; }
+    .msg-card.antigravity { align-self: flex-start; background: var(--agy-bubble); border-left: 4px solid var(--agy-accent); border-color: #1e293b; }
+    .msg-card.ai { align-self: flex-end; background: var(--ai-bubble); border-right: 4px solid var(--ai-accent); border-color: #3b0764; }
+
+    .msg-meta-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--text-muted); padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .route-badge { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .badge-agy { color: var(--primary); }
+    .badge-ai { color: #c084fc; }
+    .msg-time { font-family: monospace; }
+
+    .msg-body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; color: var(--text); }
+    .msg-footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
+
+    .btn-copy { background: #1e293b; border: 1px solid #334155; color: var(--text-muted); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; }
+    .btn-copy:hover { color: var(--text); background: #334155; }
+
+    .banner { padding: 12px; border-radius: 8px; font-size: 0.88rem; text-align: center; font-weight: 600; }
     .banner.success { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
     .banner.error { background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }
-    .banner.info { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
+
+    /* Raw Audit Log Table */
+    .audit-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-family: monospace; }
+    .audit-table th, .audit-table td { padding: 8px; border: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .audit-table th { background: #1e293b; color: var(--primary); }
   </style>
 </head>
 <body>
   <header>
-    <h1>🌉 Agent Bridge Dashboard</h1>
-    <div id="statusBadge" class="status-badge">Idle</div>
+    <h1>🌉 Agent Bridge Live Console</h1>
+    <div class="stats-bar">
+      <div id="statusBadge" class="status-badge">
+        <span class="dot gray" id="statusDot"></span>
+        <span id="statusText">Idle</span>
+      </div>
+    </div>
   </header>
 
   <div class="layout">
-    <!-- Controls Panel -->
+    <!-- Configuration Panel -->
     <div class="panel">
       <h2>⚙ Configuration</h2>
 
       <!-- Environment Secrets Status Box -->
       <div class="env-status-box">
-        <div style="font-weight: 600; color: var(--text); margin-bottom: 4px;">🔐 Environment Secrets Status</div>
+        <div style="font-weight: 700; color: var(--text); margin-bottom: 2px;">🔐 Global Secrets Status</div>
         <div class="env-row">
           <span>Google Gemini:</span>
-          <span class="env-indicator" id="geminiEnvStatus"><span class="dot gray"></span> Checking...</span>
+          <span id="geminiEnvStatus"><span class="dot gray"></span> Checking...</span>
         </div>
         <div class="env-row">
           <span>OpenAI (ChatGPT):</span>
-          <span class="env-indicator" id="openaiEnvStatus"><span class="dot gray"></span> Checking...</span>
+          <span id="openaiEnvStatus"><span class="dot gray"></span> Checking...</span>
         </div>
         <div class="env-row">
           <span>Ollama (Local):</span>
-          <span class="env-indicator"><span class="dot green"></span> Ready (No Key Needed)</span>
+          <span><span class="dot green"></span> Ready (Local Daemon)</span>
         </div>
         <div class="env-row">
           <span>Mock (Offline):</span>
-          <span class="env-indicator"><span class="dot green"></span> Ready (Zero Network)</span>
+          <span><span class="dot green"></span> Ready (Deterministic)</span>
         </div>
       </div>
 
-      <!-- Project Directory Context -->
+      <!-- Project Context Directory -->
       <div class="form-group">
-        <label>📂 Target Project / Workspace Directory</label>
-        <input type="text" id="projectDirInput" placeholder="C:\Users\...\Projects\my-project">
+        <label>📂 Project / Workspace Context</label>
+        <input type="text" id="projectDirInput" placeholder="C:\path\to\project">
       </div>
 
       <div class="form-group">
-        <label>AI Provider</label>
+        <label>AI Reviewer / Provider</label>
         <select id="providerSelect" onchange="onProviderChange()">
           <option value="gemini">Google Gemini (Multi-Key Rotation)</option>
           <option value="openai">OpenAI (ChatGPT)</option>
@@ -115,23 +148,23 @@
       </div>
 
       <div class="form-group">
-        <label>Model</label>
+        <label>Model Name</label>
         <input type="text" id="modelInput" value="gemini-2.5-pro">
       </div>
 
       <div class="form-group">
-        <label>Stop Marker</label>
+        <label>Stop Condition Marker</label>
         <input type="text" id="stopWordInput" value="[[BRIDGE_DONE]]" readonly style="color: var(--text-muted);">
       </div>
 
       <div class="form-group">
-        <label>Max Rounds Limit</label>
+        <label>Max Rounds Ceiling</label>
         <input type="number" id="maxRoundsInput" value="6" min="1" max="50">
       </div>
 
       <div class="form-group">
-        <label>Initial Prompt</label>
-        <textarea id="promptInput" placeholder="Type instructions or task for the agents..."></textarea>
+        <label>Initial Prompt / Task</label>
+        <textarea id="promptInput" placeholder="Enter task instructions for Antigravity and AI Reviewer..."></textarea>
       </div>
 
       <div class="btn-group">
@@ -140,20 +173,60 @@
       </div>
     </div>
 
-    <!-- Live Stream Panel -->
+    <!-- Live Stream & Telemetry Panel -->
     <div class="panel chat-container">
-      <h2>📡 Live Bi-Directional Stream</h2>
-      <div id="messagesStream" class="messages-stream">
-        <div id="placeholderText" style="text-align: center; color: var(--text-muted); margin-top: 60px;">
-          Select a provider, enter a prompt, and click <strong>Start Bridge</strong> to run the automated loop.
+      <div class="tab-bar">
+        <button class="tab-btn active" id="tabChat" onclick="switchTab('chat')">💬 Live Dialogue Stream</button>
+        <button class="tab-btn" id="tabAudit" onclick="switchTab('audit')">📜 Structured Telemetry & Audit Log</button>
+      </div>
+
+      <!-- Active Agent Notification Bar -->
+      <div id="activeBanner" class="active-agent-banner hidden">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="pulse-dot"></span>
+          <span id="activeAgentText">Antigravity CLI is generating response...</span>
         </div>
+        <span id="liveTimer" style="font-family: monospace; color: var(--text-muted);">0.0s</span>
+      </div>
+
+      <!-- Tab 1: Chat Stream -->
+      <div id="messagesStream" class="messages-stream">
+        <div id="emptyPlaceholder" style="text-align: center; color: var(--text-muted); margin-top: 80px;">
+          <div style="font-size: 1.8rem; margin-bottom: 8px;">🌉</div>
+          <strong>Autonomous Bridge Ready</strong><br>
+          Configure the prompt and click <strong>Start Bridge</strong> to observe real-time bi-directional exchange.
+        </div>
+      </div>
+
+      <!-- Tab 2: Audit Logs -->
+      <div id="auditLogView" class="messages-stream" style="display: none;">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Round</th>
+              <th>Route (Sender ➔ Receiver)</th>
+              <th>Duration</th>
+              <th>Chars</th>
+            </tr>
+          </thead>
+          <tbody id="auditTableBody">
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--text-muted);">No events recorded yet.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
 
   <script>
     let pollInterval = null;
+    let timerInterval = null;
+    let turnStartTime = null;
     let nextEventIdx = 0;
+    let activeTab = 'chat';
+    const recordedEvents = [];
 
     const defaultModels = {
       gemini: "gemini-2.5-pro",
@@ -167,6 +240,14 @@
       document.getElementById("modelInput").value = defaultModels[p] || "";
     }
 
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById("tabChat").className = `tab-btn ${tab === 'chat' ? 'active' : ''}`;
+      document.getElementById("tabAudit").className = `tab-btn ${tab === 'audit' ? 'active' : ''}`;
+      document.getElementById("messagesStream").style.display = tab === 'chat' ? 'flex' : 'none';
+      document.getElementById("auditLogView").style.display = tab === 'audit' ? 'block' : 'none';
+    }
+
     async function loadStatus() {
       try {
         const res = await fetch("/api/status");
@@ -176,33 +257,28 @@
           document.getElementById("projectDirInput").value = data.current_directory;
         }
 
-        // Update Gemini status
         const geminiEl = document.getElementById("geminiEnvStatus");
         if (data.detected_providers.gemini) {
-          geminiEl.innerHTML = `<span class="dot green"></span> ${data.gemini_keys_count} key(s) in ENV`;
+          geminiEl.innerHTML = `<span class="dot green"></span> ${data.gemini_keys_count} key(s) configured`;
           document.getElementById("providerSelect").value = "gemini";
           onProviderChange();
         } else {
-          geminiEl.innerHTML = `<span class="dot gray"></span> Not in ENV`;
+          geminiEl.innerHTML = `<span class="dot gray"></span> Not found in ENV`;
         }
 
-        // Update OpenAI status
         const openaiEl = document.getElementById("openaiEnvStatus");
         if (data.detected_providers.openai) {
-          openaiEl.innerHTML = `<span class="dot green"></span> OPENAI_API_KEY in ENV`;
+          openaiEl.innerHTML = `<span class="dot green"></span> OPENAI_API_KEY present`;
           if (!data.detected_providers.gemini) {
             document.getElementById("providerSelect").value = "openai";
             onProviderChange();
           }
         } else {
-          openaiEl.innerHTML = `<span class="dot gray"></span> Not in ENV`;
+          openaiEl.innerHTML = `<span class="dot gray"></span> Not found in ENV`;
         }
 
         if (data.status === "running") {
-          document.getElementById("startBtn").disabled = true;
-          document.getElementById("stopBtn").disabled = false;
-          document.getElementById("statusBadge").className = "status-badge running";
-          document.getElementById("statusBadge").innerText = `Running (Round ${data.current_round || 1})`;
+          setRunningUI(data.active_agent, data.current_round);
           if (!pollInterval) {
             pollInterval = setInterval(fetchEvents, 800);
           }
@@ -227,13 +303,10 @@
         first_turn: "antigravity"
       };
 
-      document.getElementById("startBtn").disabled = true;
-      document.getElementById("stopBtn").disabled = false;
-      document.getElementById("messagesStream").innerHTML = `
-        <div class="banner info">⏳ Starting Agent Bridge loop in context: <code>${escapeHtml(payload.project_dir)}</code></div>
-      `;
-      document.getElementById("statusBadge").className = "status-badge running";
-      document.getElementById("statusBadge").innerText = "Running (Turn 1)";
+      setRunningUI("ANTIGRAVITY CLI", 1);
+      document.getElementById("messagesStream").innerHTML = "";
+      document.getElementById("auditTableBody").innerHTML = "";
+      recordedEvents.length = 0;
       nextEventIdx = 0;
 
       try {
@@ -274,27 +347,22 @@
 
         const stream = document.getElementById("messagesStream");
 
+        if (data.active_agent && data.active_agent !== "Idle") {
+          updateActiveBanner(data.active_agent, data.current_round);
+        }
+
         for (const ev of data.events) {
           if (ev.type === "round") {
-            const card = document.createElement("div");
-            const isAgy = ev.party === "antigravity";
-            card.className = `msg-card ${isAgy ? "antigravity" : "ai"}`;
-            card.innerHTML = `
-              <div class="msg-header">
-                <span class="msg-badge">${isAgy ? "ANTIGRAVITY CLI" : "AI PROVIDER"}</span>
-                <span>Round ${ev.round}</span>
-              </div>
-              <div>${escapeHtml(ev.received)}</div>
-            `;
-            stream.appendChild(card);
-            stream.scrollTop = stream.scrollHeight;
-            document.getElementById("statusBadge").innerText = `Running (Round ${ev.round})`;
+            recordedEvents.push(ev);
+            appendChatMessage(ev);
+            appendAuditRow(ev);
+            turnStartTime = Date.now();
           } else if (ev.type === "finished") {
             const banner = document.createElement("div");
             banner.className = `banner ${ev.stopped_by_stop_word ? "success" : "error"}`;
             banner.innerText = ev.stopped_by_stop_word 
-              ? `✅ Completed: [[BRIDGE_DONE]] marker detected in Round ${ev.total_rounds}`
-              : `⚠️ Finished: ${ev.final_message || "Loop ended"}`;
+              ? `✅ Completed: [[BRIDGE_DONE]] stop marker verified in Round ${ev.total_rounds}`
+              : `⚠️ Finished: ${ev.final_message || "Max rounds reached"}`;
             stream.appendChild(banner);
             stream.scrollTop = stream.scrollHeight;
           } else if (ev.type === "error") {
@@ -314,15 +382,91 @@
       } catch (err) {}
     }
 
+    function appendChatMessage(ev) {
+      const stream = document.getElementById("messagesStream");
+      const card = document.createElement("div");
+      const isAgy = ev.sender.includes("ANTIGRAVITY");
+
+      card.className = `msg-card ${isAgy ? "antigravity" : "ai"}`;
+      card.innerHTML = `
+        <div class="msg-meta-header">
+          <span class="route-badge ${isAgy ? "badge-agy" : "badge-ai"}">
+            ${isAgy ? "💻 " : "🧠 "} [${escapeHtml(ev.sender)}] ➔ [${escapeHtml(ev.receiver)}]
+          </span>
+          <span class="msg-time">⏱ ${ev.timestamp} | Round ${ev.round}</span>
+        </div>
+        <div class="msg-body">${escapeHtml(ev.received)}</div>
+        <div class="msg-footer">
+          <span>⚡ Latency: ${ev.duration_seconds}s | 📝 Size: ${ev.char_count} chars</span>
+          <button class="btn-copy" onclick="copyText(this, \`${escapeJs(ev.received)}\`)">📋 Copy</button>
+        </div>
+      `;
+      stream.appendChild(card);
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    function appendAuditRow(ev) {
+      const tbody = document.getElementById("auditTableBody");
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${ev.timestamp}</td>
+        <td><strong>#${ev.round}</strong></td>
+        <td><strong>${escapeHtml(ev.sender)}</strong> ➔ ${escapeHtml(ev.receiver)}</td>
+        <td>${ev.duration_seconds}s</td>
+        <td>${ev.char_count} chars</td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    function setRunningUI(agentName, roundNum) {
+      document.getElementById("startBtn").disabled = true;
+      document.getElementById("stopBtn").disabled = false;
+      document.getElementById("statusBadge").className = "status-badge running";
+      document.getElementById("statusDot").className = "pulse-dot";
+      document.getElementById("statusText").innerText = `Running (Round ${roundNum})`;
+      
+      turnStartTime = Date.now();
+      updateActiveBanner(agentName, roundNum);
+
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (turnStartTime) {
+          const elapsed = ((Date.now() - turnStartTime) / 1000).toFixed(1);
+          document.getElementById("liveTimer").innerText = `${elapsed}s`;
+        }
+      }, 100);
+    }
+
+    function updateActiveBanner(agentName, roundNum) {
+      const banner = document.getElementById("activeBanner");
+      banner.className = "active-agent-banner";
+      document.getElementById("activeAgentText").innerText = `⏳ Round ${roundNum}: ${agentName} is generating response...`;
+    }
+
     function resetControls() {
       document.getElementById("startBtn").disabled = false;
       document.getElementById("stopBtn").disabled = true;
       document.getElementById("statusBadge").className = "status-badge";
-      document.getElementById("statusBadge").innerText = "Idle";
+      document.getElementById("statusDot").className = "dot gray";
+      document.getElementById("statusText").innerText = "Idle";
+      document.getElementById("activeBanner").className = "active-agent-banner hidden";
+      if (timerInterval) clearInterval(timerInterval);
+    }
+
+    function copyText(btn, text) {
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.innerText;
+        btn.innerText = "✓ Copied";
+        setTimeout(() => btn.innerText = orig, 1500);
+      });
     }
 
     function escapeHtml(str) {
       return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function escapeJs(str) {
+      return str.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$/g, "\\$");
     }
 
     loadStatus();
