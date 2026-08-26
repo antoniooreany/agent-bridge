@@ -27,17 +27,18 @@
 
 ```powershell
 # Clone repository
-git clone https://github.com/antoniooreany/agent-bridge.git
+if (!(Test-Path "agent-bridge")) { git clone https://github.com/antoniooreany/agent-bridge.git }
 cd agent-bridge
 
 # Create & activate virtual environment
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+if (!(Test-Path ".venv")) { python -m venv .venv }
+.venv\Scripts\pip install -q -r requirements.txt
 ```
 
 ### 2. Launching Interactive Web Dashboard (UI)
 
 ```powershell
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\python -m agent_bridge.cli --ui
 ```
 Opens the interactive Web UI at `http://127.0.0.1:8765`, where you can select providers, configure multi-keys, start/stop loops, and observe the live bi-directional stream.
@@ -48,6 +49,7 @@ Opens the interactive Web UI at `http://127.0.0.1:8765`, where you can select pr
 
 ### 1. Instant Offline Test (Mock Mode, 0 keys needed)
 ```powershell
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\python -m agent_bridge.cli --provider mock --prompt "Solve task X"
 ```
 
@@ -55,23 +57,27 @@ Opens the interactive Web UI at `http://127.0.0.1:8765`, where you can select pr
 ```powershell
 # Supply one or multiple keys (comma-separated). Rotates automatically on 429!
 $env:GEMINI_API_KEYS = "AIzaSyKey1...,AIzaSyKey2...,AIzaSyKey3...,AIzaSyKey4..."
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\python -m agent_bridge.cli --provider gemini --model gemini-2.5-pro --prompt "Review code"
 ```
 
 ### 3. OpenAI (ChatGPT)
 ```powershell
 $env:OPENAI_API_KEY = "sk-proj-..."
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\python -m agent_bridge.cli --provider openai --model gpt-4o --prompt "Build feature Y"
 ```
 
 ### 4. Local Ollama (Free, Local GPU/CPU)
 ```powershell
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\python -m agent_bridge.cli --provider ollama --model qwen2.5-coder --prompt "Refactor functions"
 ```
 
 ### 5. Anthropic Claude
 ```powershell
 $env:ANTHROPIC_API_KEY = "sk-ant-..."
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\python -m agent_bridge.cli --provider claude --model claude-3-7-sonnet-20250219 --prompt "Design system"
 ```
 
@@ -80,6 +86,7 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."
 ## 🧪 Testing (TDD)
 
 ```powershell
+if (!(Test-Path ".venv")) { python -m venv .venv; .venv\Scripts\pip install -q -r requirements.txt }
 .venv\Scripts\pytest
 ```
 
