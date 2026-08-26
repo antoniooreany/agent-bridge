@@ -27,6 +27,8 @@ _active_lock = threading.Lock()
 _events_queue: List[Dict[str, Any]] = []
 _is_running: bool = False
 _abort_requested: bool = False
+_current_round: int = 0
+_current_party: str = ""
 
 
 class BridgeRequestHandler(SimpleHTTPRequestHandler):
@@ -58,9 +60,13 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             }
             with _active_lock:
                 running = _is_running
+                current_round = _current_round
+                current_party = _current_party
 
             return self._send_json({
                 "status": "running" if running else "idle",
+                "current_round": current_round,
+                "current_party": current_party,
                 "detected_providers": detected,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
                 "supported_providers": list(SUPPORTED_PROVIDERS),
@@ -84,7 +90,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
-        global _is_running, _abort_requested, _events_queue
+        global _is_running, _abort_requested, _events_queue, _current_round, _current_party
         parsed = urlparse(self.path)
 
         if parsed.path == "/api/run":
@@ -122,16 +128,20 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             # Start execution thread
             with _active_lock:
                 if _is_running:
-                    return self._send_json({"error": "A bridge loop is already running"}, HTTP_STATUS_BAD_REQUEST)
+                    return self._send_json({
+                        "error": "A bridge loop is already running in background. Click 'Stop' or wait for it to complete."
+                    }, HTTP_STATUS_BAD_REQUEST)
                 _is_running = True
                 _abort_requested = False
+                _current_round = 0
+                _current_party = first_turn
                 _events_queue = []
 
             def _background_worker():
-                global _is_running
+                global _is_running, _current_round, _current_party
                 try:
                     provider_adapter = ProviderFactory.create(config)
-                    
+
                     if provider == PROVIDER_MOCK:
                         def _mock_runner(msg):
                             return f"[Antigravity CLI] Received task: '{msg[:40]}...'. Running audit."
@@ -140,7 +150,10 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         antigravity_adapter = AntigravityAdapter()
 
                     def _progress_cb(round_idx, party, sent, recv):
+                        global _current_round, _current_party
                         with _active_lock:
+                            _current_round = round_idx
+                            _current_party = party
                             _events_queue.append({
                                 "type": "round",
                                 "round": round_idx,
@@ -176,16 +189,28 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 finally:
                     with _active_lock:
                         _is_running = False
+                        _current_round = 0
+                        _current_party = ""
 
             t = threading.Thread(target=_background_worker, daemon=True)
             t.start()
 
             return self._send_json({"status": "started"})
 
-        if parsed.path == "/api/stop":
+        if parsed.path == "/api/stop" or parsed.path == "/api/reset":
             with _active_lock:
                 _abort_requested = True
-            return self._send_json({"status": "stopping"})
+                _is_running = False
+                _current_round = 0
+                _current_party = ""
+                _events_queue.append({
+                    "type": "finished",
+                    "stopped_by_stop_word": False,
+                    "max_rounds_reached": False,
+                    "total_rounds": 0,
+                    "final_message": "Execution halted by user request.",
+                })
+            return self._send_json({"status": "stopped"})
 
         self.send_error(HTTP_STATUS_NOT_FOUND, "Endpoint not found")
 

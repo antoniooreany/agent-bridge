@@ -15,15 +15,14 @@
       --border: #334155;
       --success: #4ade80;
       --error: #f87171;
-      --badge-bg: #1e1b4b;
-      --badge-text: #c084fc;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background-color: var(--bg); color: var(--text); padding: 24px; min-height: 100vh; display: flex; flex-direction: column; gap: 20px; }
     header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
     header h1 { font-size: 1.5rem; color: var(--primary); display: flex; align-items: center; gap: 8px; }
     .status-badge { font-size: 0.85rem; padding: 5px 12px; border-radius: 9999px; background: #334155; font-weight: 600; }
-    .status-badge.running { background: #065f46; color: #6ee7b7; }
+    .status-badge.running { background: #065f46; color: #6ee7b7; animation: pulse 2s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
     
     .layout { display: grid; grid-template-columns: 360px 1fr; gap: 20px; flex: 1; }
     @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
@@ -64,6 +63,7 @@
     .banner { padding: 12px; border-radius: 8px; font-size: 0.9rem; text-align: center; font-weight: 600; }
     .banner.success { background: #064e3b; color: #6ee7b7; border: 1px solid #059669; }
     .banner.error { background: #7f1d1d; color: #fca5a5; border: 1px solid #dc2626; }
+    .banner.info { background: #1e293b; color: #94a3b8; border: 1px solid #334155; }
   </style>
 </head>
 <body>
@@ -77,7 +77,7 @@
     <div class="panel">
       <h2>⚙ Configuration</h2>
 
-      <!-- Environment Secrets Status Box (Zero Secrets in Browser) -->
+      <!-- Environment Secrets Status Box -->
       <div class="env-status-box">
         <div style="font-weight: 600; color: var(--text); margin-bottom: 4px;">🔐 Environment Secrets Status</div>
         <div class="env-row">
@@ -101,16 +101,16 @@
       <div class="form-group">
         <label>AI Provider</label>
         <select id="providerSelect" onchange="onProviderChange()">
-          <option value="mock">Mock (Offline Simulation)</option>
           <option value="gemini">Google Gemini (Multi-Key Rotation)</option>
           <option value="openai">OpenAI (ChatGPT)</option>
           <option value="ollama">Ollama (Local Daemon)</option>
+          <option value="mock">Mock (Offline Simulation)</option>
         </select>
       </div>
 
       <div class="form-group">
         <label>Model</label>
-        <input type="text" id="modelInput" value="mock-agent-v1">
+        <input type="text" id="modelInput" value="gemini-2.5-pro">
       </div>
 
       <div class="form-group">
@@ -138,7 +138,7 @@
     <div class="panel chat-container">
       <h2>📡 Live Bi-Directional Stream</h2>
       <div id="messagesStream" class="messages-stream">
-        <div style="text-align: center; color: var(--text-muted); margin-top: 60px;">
+        <div id="placeholderText" style="text-align: center; color: var(--text-muted); margin-top: 60px;">
           Select a provider, enter a prompt, and click <strong>Start Bridge</strong> to run the automated loop.
         </div>
       </div>
@@ -150,10 +150,10 @@
     let nextEventIdx = 0;
 
     const defaultModels = {
-      mock: "mock-agent-v1",
       gemini: "gemini-2.5-pro",
       openai: "gpt-4o",
-      ollama: "qwen2.5-coder"
+      ollama: "qwen2.5-coder",
+      mock: "mock-agent-v1"
     };
 
     function onProviderChange() {
@@ -187,6 +187,16 @@
         } else {
           openaiEl.innerHTML = `<span class="dot gray"></span> Not in ENV`;
         }
+
+        if (data.status === "running") {
+          document.getElementById("startBtn").disabled = true;
+          document.getElementById("stopBtn").disabled = false;
+          document.getElementById("statusBadge").className = "status-badge running";
+          document.getElementById("statusBadge").innerText = `Running (Round ${data.current_round || 1})`;
+          if (!pollInterval) {
+            pollInterval = setInterval(fetchEvents, 800);
+          }
+        }
       } catch (e) {}
     }
 
@@ -208,9 +218,11 @@
 
       document.getElementById("startBtn").disabled = true;
       document.getElementById("stopBtn").disabled = false;
-      document.getElementById("messagesStream").innerHTML = "";
+      document.getElementById("messagesStream").innerHTML = `
+        <div class="banner info">⏳ Starting Agent Bridge loop... Dispatching turn 1 to Antigravity CLI.</div>
+      `;
       document.getElementById("statusBadge").className = "status-badge running";
-      document.getElementById("statusBadge").innerText = "Running";
+      document.getElementById("statusBadge").innerText = "Running (Turn 1)";
       nextEventIdx = 0;
 
       try {
@@ -221,10 +233,11 @@
         });
         const data = await res.json();
         if (data.error) {
-          alert("Error: " + data.error);
+          alert(data.error);
           resetControls();
           return;
         }
+        if (pollInterval) clearInterval(pollInterval);
         pollInterval = setInterval(fetchEvents, 800);
       } catch (err) {
         alert("Failed to reach server: " + err);
@@ -233,7 +246,13 @@
     }
 
     async function stopBridge() {
-      await fetch("/api/stop", { method: "POST" });
+      try {
+        await fetch("/api/stop", { method: "POST" });
+        if (pollInterval) clearInterval(pollInterval);
+        resetControls();
+      } catch (e) {
+        resetControls();
+      }
     }
 
     async function fetchEvents() {
@@ -258,12 +277,13 @@
             `;
             stream.appendChild(card);
             stream.scrollTop = stream.scrollHeight;
+            document.getElementById("statusBadge").innerText = `Running (Round ${ev.round})`;
           } else if (ev.type === "finished") {
             const banner = document.createElement("div");
             banner.className = `banner ${ev.stopped_by_stop_word ? "success" : "error"}`;
             banner.innerText = ev.stopped_by_stop_word 
               ? `✅ Completed: [[BRIDGE_DONE]] marker detected in Round ${ev.total_rounds}`
-              : `⚠️ Halted: Max rounds limit reached (${ev.total_rounds})`;
+              : `⚠️ Finished: ${ev.final_message || "Loop ended"}`;
             stream.appendChild(banner);
             stream.scrollTop = stream.scrollHeight;
           } else if (ev.type === "error") {
@@ -277,6 +297,7 @@
 
         if (!data.running) {
           clearInterval(pollInterval);
+          pollInterval = null;
           resetControls();
         }
       } catch (err) {}
