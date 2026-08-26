@@ -254,7 +254,8 @@
     <div class="panel chat-container">
       <div class="tab-bar">
         <button class="tab-btn active" id="tabChat" onclick="switchTab('chat')">💬 Live Dialogue Stream</button>
-        <button class="tab-btn" id="tabAudit" onclick="switchTab('audit')">📜 Structured Telemetry & Audit Log</button>
+        <button class="tab-btn" id="tabAudit" onclick="switchTab('audit')">📜 Structured Telemetry</button>
+        <button class="tab-btn" id="tabLogs" onclick="switchTab('logs')">📋 Detailed System Logs</button>
       </div>
 
       <!-- Active Agent Notification Bar -->
@@ -299,6 +300,17 @@
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <!-- Tab 3: Detailed System Logs -->
+      <div id="systemLogsView" class="messages-stream" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+          <strong style="color: var(--primary); font-size: 0.85rem;">📋 Real-Time Internal Telemetry & Debug Stream</strong>
+          <button class="btn-copy" onclick="clearSystemLogs()">🗑 Clear Logs</button>
+        </div>
+        <div id="rawLogLines" style="font-family: monospace; font-size: 0.78rem; display: flex; flex-direction: column; gap: 4px; color: #cbd5e1;">
+          <div style="color: var(--text-muted);">System ready. Telemetry listening...</div>
+        </div>
       </div>
     </div>
   </div>
@@ -508,8 +520,14 @@
       activeTab = tab;
       document.getElementById("tabChat").className = `tab-btn ${tab === 'chat' ? 'active' : ''}`;
       document.getElementById("tabAudit").className = `tab-btn ${tab === 'audit' ? 'active' : ''}`;
+      document.getElementById("tabLogs").className = `tab-btn ${tab === 'logs' ? 'active' : ''}`;
       document.getElementById("messagesStream").style.display = tab === 'chat' ? 'flex' : 'none';
       document.getElementById("auditLogView").style.display = tab === 'audit' ? 'block' : 'none';
+      document.getElementById("systemLogsView").style.display = tab === 'logs' ? 'flex' : 'none';
+    }
+
+    function clearSystemLogs() {
+      document.getElementById("rawLogLines").innerHTML = '<div style="color: var(--text-muted);">Logs cleared.</div>';
     }
 
     function updateBadge(elId, isDetected, countText) {
@@ -651,10 +669,23 @@
         }
 
         for (const ev of data.events) {
-          if (ev.type === "stream_chunk") {
+          if (ev.type === "log_line") {
+            const logBox = document.getElementById("rawLogLines");
+            const row = document.createElement("div");
+            const color = ev.level === "ERROR" ? "#f87171" : (ev.level === "WARN" ? "#fbbf24" : "#94a3b8");
+            row.innerHTML = `<span style="color: var(--text-muted);">[${ev.timestamp}]</span> <strong style="color: ${color};">[${ev.level}]</strong> <span style="color: var(--primary);">[${escapeHtml(ev.source)}]</span> ${escapeHtml(ev.message)}`;
+            logBox.appendChild(row);
+            const view = document.getElementById("systemLogsView");
+            view.scrollTop = view.scrollHeight;
+          } else if (ev.type === "stream_chunk") {
             const box = document.getElementById("liveStreamText");
             box.innerText += ev.line + "\n";
             document.getElementById("liveStreamCard").scrollTop = document.getElementById("liveStreamCard").scrollHeight;
+            // Also append to system logs
+            const logBox = document.getElementById("rawLogLines");
+            const row = document.createElement("div");
+            row.innerHTML = `<span style="color: #60a5fa;">[STREAM]</span> ${escapeHtml(ev.line)}`;
+            logBox.appendChild(row);
           } else if (ev.type === "round") {
             recordedEvents.push(ev);
             appendChatMessage(ev);
