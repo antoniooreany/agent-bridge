@@ -88,6 +88,16 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 current_round = _current_round
                 active_agent = _active_agent
 
+            # Dynamically fetch local Ollama models if running
+            dynamic_catalog = dict(PROVIDER_MODELS_CATALOG)
+            try:
+                from agent_bridge.providers.ollama_client import OllamaClient
+                local_ollama = OllamaClient.list_installed_models()
+                if local_ollama:
+                    dynamic_catalog["ollama"] = [{"id": m, "name": f"{m} (Installed Locally)"} for m in local_ollama]
+            except Exception:
+                pass
+
             return self._send_json({
                 "status": "running" if running else "idle",
                 "current_round": current_round,
@@ -97,7 +107,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 "detected_clis": detected_clis,
                 "gemini_keys_count": len(env_config.gemini_api_keys),
                 "supported_providers": list(SUPPORTED_PROVIDERS),
-                "models_catalog": PROVIDER_MODELS_CATALOG,
+                "models_catalog": dynamic_catalog,
                 "default_models": {
                     "gemini": env_config.get_effective_model() if env_config.provider == "gemini" else (os.environ.get("GEMINI_MODEL") or "gemini-3.1-pro-preview"),
                     "openai": os.environ.get("OPENAI_MODEL") or "gpt-4o",
