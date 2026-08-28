@@ -74,8 +74,8 @@ def test_perplexity_client_integration():
     """
     import os
     api_key = os.environ.get("PERPLEXITY_API_KEY")
-    if not api_key:
-        pytest.skip("PERPLEXITY_API_KEY not set in environment.")
+    if not api_key or api_key == "PERPLEXITY_API_KEY":
+        pytest.skip("PERPLEXITY_API_KEY not set or is dummy in environment.")
 
     client = PerplexityClient()
     result = client.send("Say exactly: Hello test", api_key=api_key)
