@@ -195,9 +195,11 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                     return self._send_json({"error": f"Failed to create project directory: {e}"}, HTTP_STATUS_BAD_REQUEST)
             stop_word = DEFAULT_STOP_WORD
             max_rounds = int(data.get("max_rounds", DEFAULT_MAX_ROUNDS))
+            
+            env_config = BridgeConfig.load_from_env()
+            cli_timeout_seconds = float(data.get("cli_timeout_seconds", env_config.cli_timeout_seconds))
             first_turn = data.get("first_turn", "cli")
 
-            env_config = BridgeConfig.load_from_env()
             config = BridgeConfig(
                 worker_cli=worker_cli,
                 custom_cli_command=custom_cli_cmd,
@@ -205,6 +207,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 model=model or env_config.get_effective_model(),
                 stop_word=stop_word,
                 max_rounds=max_rounds,
+                cli_timeout_seconds=cli_timeout_seconds,
                 project_dir=project_dir,
                 openai_api_key=env_config.openai_api_key,
                 gemini_api_keys=env_config.gemini_api_keys,

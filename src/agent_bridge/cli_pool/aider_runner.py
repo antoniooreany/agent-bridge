@@ -22,5 +22,5 @@ class AiderRunner(BaseCliRunner):
         project_dir: Optional[str] = None,
         stream_cb: Optional[Callable[[str], None]] = None,
     ) -> str:
-        cmd = [self.bin_path, "--message", prompt, "--no-auto-commits", "--yes"]
+        cmd = [self.bin_path, "--model", "gpt-4o-mini", "--message", prompt, "--no-auto-commits", "--yes"]
         return self._execute_command(cmd, project_dir=project_dir, stream_cb=stream_cb)

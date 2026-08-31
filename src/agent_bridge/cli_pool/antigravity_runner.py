@@ -22,7 +22,7 @@ def find_antigravity_bin() -> str:
 class AntigravityRunner(BaseCliRunner):
     """Executes Antigravity CLI (agy)."""
 
-    def __init__(self, timeout_seconds: float = 600.0, stream_cb: Optional[Callable[[str], None]] = None):
+    def __init__(self, timeout_seconds: float = 1800.0, stream_cb: Optional[Callable[[str], None]] = None):
         super().__init__(cli_type="antigravity", timeout_seconds=timeout_seconds, stream_cb=stream_cb)
         self.bin_path = find_antigravity_bin()
 
@@ -37,8 +37,9 @@ class AntigravityRunner(BaseCliRunner):
             "-p", prompt,
             "--dangerously-skip-permissions",
             "--disable-slash-commands",
-            "--output-format", "text",
             "--effort", "low",
+            "--output-format", "text",
+            "--print-timeout", "30m"
         ]
         if project_dir:
             cmd.extend(["--add-dir", project_dir])
