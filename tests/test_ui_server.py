@@ -132,3 +132,13 @@ def test_ui_api_run_parses_cli_timeout_seconds(monkeypatch):
     response_bytes = mock_socket.wfile.getvalue()
     assert b"200 OK" in response_bytes
     assert b"started" in response_bytes
+
+def test_ui_html_contains_dynamic_label_ids():
+    import os
+    
+    index_path = os.path.join(os.path.dirname(__file__), "..", "src", "agent_bridge", "ui", "static", "index.html")
+    with open(index_path, "r", encoding="utf-8") as f:
+        html = f.read()
+        
+    assert 'id="maxRoundsLabel"' in html, "maxRoundsLabel ID is missing for dynamic updating"
+    assert 'id="cliTimeoutLabel"' in html, "cliTimeoutLabel ID is missing for dynamic updating"
