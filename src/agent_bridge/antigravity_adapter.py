@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 from agent_bridge.exceptions import AdapterError
+from agent_bridge.constants import DEFAULT_CLI_TIMEOUT_SECONDS
 
 
 def find_agy_executable() -> Optional[str]:
@@ -92,7 +93,7 @@ def _default_runner(
             t_out.start()
             
             start_time = time.time()
-            timeout = 60
+            timeout = DEFAULT_CLI_TIMEOUT_SECONDS
             
             while pty.isalive():
                 if time.time() - start_time > timeout:
@@ -157,7 +158,7 @@ def _default_runner(
             t_out.start()
             
             start_time = time.time()
-            timeout = 60
+            timeout = DEFAULT_CLI_TIMEOUT_SECONDS
             while proc.poll() is None:
                 if time.time() - start_time > timeout:
                     proc.kill()
