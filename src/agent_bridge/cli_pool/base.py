@@ -26,8 +26,8 @@ def strip_ansi_codes(text: str) -> str:
     """Removes ANSI escape codes and terminal cursor manipulation sequences."""
     ansi_regex = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
     cleaned = ansi_regex.sub("", text)
-    # Remove terminal bell and carriage return remnants
-    cleaned = cleaned.replace("\x07", "").replace("\r", "")
+    # Remove terminal bell and change carriage return to newline for progress streaming
+    cleaned = cleaned.replace("\x07", "").replace("\r", "\n")
     return cleaned
 
 
@@ -68,8 +68,11 @@ class BaseCliRunner:
         start_time = time.time()
 
         try:
-            # winpty expects argv list
-            pty = winpty.PtyProcess.spawn(cmd, cwd=cwd, dimensions=(40, 140))
+            import winpty
+            env = os.environ.copy()
+            log_fn(f"DEBUG winpty cmd list: {cmd}")
+            # winpty handles lists properly on Windows and avoids FileNotFoundError for paths with spaces
+            pty = winpty.PtyProcess.spawn(cmd, cwd=cwd, env=env, dimensions=(40, 140))
         except Exception as exc:
             log_fn(f"⚠️ ConPTY spawn failed ({exc}), falling back to Standard Subprocess...")
             return self._execute_with_subprocess(cmd, cwd, effective_cb, log_fn)
@@ -79,26 +82,46 @@ class BaseCliRunner:
         output_chunks: List[str] = []
         last_heartbeat = start_time
         clean_lines: List[str] = []
+        
+        import queue
+        out_queue = queue.Queue()
+        done_flag = threading.Event()
+        
+        def _read_pty():
+            with open(os.path.join(cwd, "agent_bridge_pty.log"), "a", encoding="utf-8") as f:
+                f.write(f"\n--- NEW RUN: {datetime.now()} ---\n")
+                try:
+                    while pty.isalive():
+                        try:
+                            data = pty.read(2048)
+                            if data:
+                                f.write(data)
+                                f.flush()
+                                out_queue.put(data)
+                        except Exception:
+                            break
+                finally:
+                    done_flag.set()
+                
+        t_reader = threading.Thread(target=_read_pty, daemon=True)
+        t_reader.start()
 
-        while pty.isalive():
+        while not done_flag.is_set() or not out_queue.empty():
             try:
-                data = pty.read(2048)
-                if data:
-                    cleaned = strip_ansi_codes(data)
-                    output_chunks.append(cleaned)
+                data = out_queue.get(timeout=0.5)
+                cleaned = strip_ansi_codes(data)
+                output_chunks.append(cleaned)
 
-                    # Split by newline and stream meaningful lines
-                    for raw_line in cleaned.split("\n"):
-                        l = raw_line.strip()
-                        if l and not is_mcp_or_noise_line(l):
-                            clean_lines.append(l)
-                            if effective_cb:
-                                effective_cb(l)
-                    last_heartbeat = time.time()
-            except EOFError:
-                break
-            except Exception:
-                break
+                # Split by newline and stream meaningful lines
+                for raw_line in cleaned.split("\n"):
+                    l = raw_line.strip()
+                    if l and not is_mcp_or_noise_line(l):
+                        clean_lines.append(l)
+                        if effective_cb:
+                            effective_cb(l)
+                last_heartbeat = time.time()
+            except queue.Empty:
+                pass
 
             now = time.time()
             elapsed = now - start_time
@@ -107,15 +130,24 @@ class BaseCliRunner:
                     pty.terminate(force=True)
                 except Exception:
                     pass
-                log_fn(f"⏱ Timeout expired after {elapsed:.1f}s")
-                raise AdapterError(f"CLI execution timed out ({self.timeout_seconds}s): {' '.join(cmd)}")
+                log_fn(f"⏱ Timeout expired after {elapsed:.1f}s, passing the baton.")
+                
+                full_clean_text = "\n".join(clean_lines).strip()
+                if not full_clean_text:
+                    full_clean_text = strip_ansi_codes("".join(output_chunks)).strip()
+                
+                return full_clean_text + f"\n\n[SYSTEM: Agent paused after reaching {self.timeout_seconds}s time limit. Handing over to Reviewer.]"
 
             if (now - last_heartbeat) >= 3.0 and pty.isalive():
                 log_fn(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s)...")
                 last_heartbeat = now
 
         total_duration = time.time() - start_time
-        exit_code = pty.exitstatus
+        try:
+            exit_code = pty.exitstatus
+        except Exception:
+            exit_code = -1
+            
         log_fn(f"✓ {self.cli_type.upper()} finished via ConPTY in {total_duration:.2f}s (Exit code: {exit_code})")
 
         full_clean_text = "\n".join(clean_lines).strip()
@@ -190,7 +222,8 @@ class BaseCliRunner:
             elapsed = now - start_time
             if elapsed > self.timeout_seconds:
                 proc.kill()
-                raise AdapterError(f"CLI execution timed out ({self.timeout_seconds}s): {' '.join(cmd)}")
+                log_fn(f"⏱ Timeout expired after {elapsed:.1f}s, passing the baton.")
+                return "\n".join(output_lines) + f"\n\n[SYSTEM: Agent paused after reaching {self.timeout_seconds}s time limit. Handing over to Reviewer.]"
 
             if (now - last_heartbeat) >= 3.0 and not done_flag.is_set():
                 log_fn(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s, PID: {proc.pid})...")

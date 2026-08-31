@@ -33,6 +33,18 @@ _abort_requested: bool = False
 _active_agent: str = "Idle"
 _current_round: int = 0
 
+# Display labels for the worker (CLI) side of the bridge loop.
+# The UI renders these in the chat stream header (sender � receiver),
+# so they must reflect whatever worker_cli the user actually picked.
+_WORKER_DISPLAY_LABELS = {
+    "antigravity": "ANTIGRAVITY CLI",
+    "claude": "CLAUDE CODE CLI",
+    "copilot": "COPILOT CLI",
+    "aider": "AIDER CLI",
+    "llm": "LLM CLI",
+    "custom": "CUSTOM CLI",
+}
+
 
 def _emit_log(level: str, source: str, message: str, meta: Optional[Dict[str, Any]] = None):
     """Appends a structured log event to the global telemetry stream."""
@@ -66,6 +78,19 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+
+        if parsed.path == "/api/browse_dir":
+            try:
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                root.attributes('-topmost', True)
+                folder_path = filedialog.askdirectory(parent=root, title="Select Project Directory")
+                root.destroy()
+                return self._send_json({"path": folder_path})
+            except Exception as e:
+                return self._send_json({"error": str(e)}, 500)
 
         if parsed.path == "/api/status":
             env_config = BridgeConfig.load_from_env()
@@ -163,6 +188,11 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             provider = data.get("provider", PROVIDER_MOCK)
             model = data.get("model")
             project_dir = data.get("project_dir", "").strip() or os.getcwd()
+            if project_dir and not os.path.exists(project_dir):
+                try:
+                    os.makedirs(project_dir, exist_ok=True)
+                except Exception as e:
+                    return self._send_json({"error": f"Failed to create project directory: {e}"}, HTTP_STATUS_BAD_REQUEST)
             stop_word = DEFAULT_STOP_WORD
             max_rounds = int(data.get("max_rounds", DEFAULT_MAX_ROUNDS))
             first_turn = data.get("first_turn", "cli")
@@ -187,7 +217,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 ollama_url=env_config.ollama_url,
             )
 
-            cli_display_name = f"{worker_cli.upper()} CLI" if worker_cli != "custom" else "CUSTOM CLI"
+            cli_display_name = _WORKER_DISPLAY_LABELS.get(worker_cli, f"{worker_cli.upper()} CLI")
 
             with _active_lock:
                 if _is_running:
@@ -197,7 +227,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                 _is_running = True
                 _abort_requested = False
                 _current_round = 1
-                _active_agent = cli_display_name if first_turn == "cli" else f"{provider.upper()}"
+                _active_agent = cli_display_name if first_turn == "cli" else provider_display
                 _events_queue = []
 
             _emit_log("INFO", "SYSTEM", f"Bridge loop initialized. Route: [{cli_display_name} ➔ {provider.upper()}]. Context: {project_dir}")
@@ -275,6 +305,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                         progress_callback=_progress_cb,
                         on_turn_start=_on_turn_start_cb,
                         provider_name=provider_display,
+                        worker_label=cli_display_name,
                     )
                     first_party = "antigravity" if first_turn in ("cli", "antigravity") else "perplexity"
                     _emit_log("INFO", "LOOP", f"Starting bi-directional loop. First turn: {first_party.upper()}")
@@ -334,7 +365,26 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
 def start_ui_server(host: str = DEFAULT_UI_HOST, port: int = DEFAULT_UI_PORT):
     """Starts the Agent Bridge local Web UI server."""
     server = HTTPServer((host, port), BridgeRequestHandler)
-    print(f"Agent Bridge Web UI serving at http://{host}:{port}")
+    print(f"Agent Bridge Web UI serving at http://{host}:{port}", flush=True)
+    print("Press ESC or Ctrl+C to stop the server.", flush=True)
+    
+    def _listen_esc():
+        import sys
+        if sys.platform == "win32":
+            import msvcrt
+            import time
+            while True:
+                if msvcrt.kbhit():
+                    ch = msvcrt.getch()
+                    if ch == b'\x1b':
+                        print("\nESC pressed. Shutting down server...", flush=True)
+                        import os
+                        os._exit(0)
+                time.sleep(0.1)
+                
+    t = threading.Thread(target=_listen_esc, daemon=True)
+    t.start()
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:

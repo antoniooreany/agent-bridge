@@ -117,7 +117,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Launch Web UI if --ui flag specified
     if args.ui:
         from agent_bridge.ui.server import start_ui_server
-        print(f"Starting Agent Bridge Web Dashboard on http://{DEFAULT_UI_HOST}:{args.port}...")
+        print(f"Starting Agent Bridge Web Dashboard on http://{DEFAULT_UI_HOST}:{args.port}...", flush=True)
         try:
             webbrowser.open(f"http://{DEFAULT_UI_HOST}:{args.port}")
         except Exception:
@@ -142,6 +142,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     round_delay = args.delay if args.delay is not None else base_config.round_delay_seconds
     model = args.model or base_config.model
     project_dir = args.project_dir or base_config.project_dir or os.getcwd()
+    
+    if project_dir and not os.path.exists(project_dir):
+        try:
+            os.makedirs(project_dir, exist_ok=True)
+            print(f"Created new project directory: {project_dir}")
+        except Exception as e:
+            print(f"Error creating project directory: {e}", file=sys.stderr)
+            return 1
 
     gemini_keys = (
         [k.strip() for k in args.gemini_keys.split(",") if k.strip()]
@@ -202,6 +210,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("=" * 60)
 
     first_turn = "antigravity" if args.first_turn == "antigravity" else "perplexity"
+    
+    def _listen_esc_cli():
+        import sys
+        if sys.platform == "win32":
+            import msvcrt
+            import time
+            while True:
+                if msvcrt.kbhit():
+                    ch = msvcrt.getch()
+                    if ch == b'\x1b':
+                        print("\nESC pressed. Aborting Agent Bridge loop...", flush=True)
+                        import os
+                        os._exit(0)
+                time.sleep(0.1)
+
+    import threading
+    t = threading.Thread(target=_listen_esc_cli, daemon=True)
+    t.start()
 
     try:
         result: LoopResult = loop.run(
