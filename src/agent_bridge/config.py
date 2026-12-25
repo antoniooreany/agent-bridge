@@ -1,3 +1,4 @@
+from pathlib import Path
 """Configuration loader for Agent Bridge with Multi-Key, Extended Providers, and CLI Pool."""
 
 import os
@@ -140,7 +141,17 @@ class BridgeConfig:
         anthropic_key = os.environ.get("ANTHROPIC_API_KEY")
         perplexity_key = os.environ.get("PERPLEXITY_API_KEY")
         ollama_url = os.environ.get("OLLAMA_API_URL", OLLAMA_API_URL)
-        project_dir = os.environ.get("BRIDGE_PROJECT_DIR") or os.getcwd()
+        project_dir = os.environ.get("BRIDGE_PROJECT_DIR")
+        if not project_dir:
+            try:
+                from agent_bridge.constants import resolve_sibling_project_dir
+                repo_root = Path(__file__).resolve().parents[2]
+                sibling_name = os.environ.get("BRIDGE_SIBLING_PROJECT_NAME", "").strip()
+                if sibling_name:
+                    project_dir = str(resolve_sibling_project_dir(repo_root, sibling_name))
+            except Exception:
+                project_dir = None
+        project_dir = project_dir or os.getcwd()
 
         if not provider:
             if gemini_keys:
