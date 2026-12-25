@@ -190,15 +190,15 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
             provider = data.get("provider", PROVIDER_MOCK)
             model = data.get("model")
             project_dir = data.get("project_dir", "").strip()
-        if not project_dir:
-            sibling_name = str(data.get("sibling_project_name", "") or os.environ.get("BRIDGE_SIBLING_PROJECT_NAME", "")).strip()
-            if sibling_name:
-                try:
-                    from agent_bridge.constants import resolve_sibling_project_dir
-                    project_dir = str(resolve_sibling_project_dir(Path(__file__).resolve().parents[3], sibling_name))
-                except Exception:
-                    project_dir = ""
-        project_dir = project_dir or os.getcwd()
+            if not project_dir:
+                sibling_name = str(data.get("sibling_project_name", "") or os.environ.get("BRIDGE_SIBLING_PROJECT_NAME", "")).strip()
+                if sibling_name:
+                    try:
+                        from agent_bridge.constants import resolve_sibling_project_dir
+                        project_dir = str(resolve_sibling_project_dir(Path(__file__).resolve().parents[3], sibling_name))
+                    except Exception:
+                        project_dir = ""
+            project_dir = project_dir or os.getcwd()
             if project_dir and not os.path.exists(project_dir):
                 try:
                     os.makedirs(project_dir, exist_ok=True)
