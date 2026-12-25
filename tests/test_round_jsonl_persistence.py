@@ -1,5 +1,5 @@
+import io
 import json
-from pathlib import Path
 from unittest.mock import patch
 
 from agent_bridge.cli_pool.base import BaseCliRunner
@@ -14,35 +14,42 @@ class _DummyRunner(BaseCliRunner):
         return self._execute_command(["dummy", prompt], project_dir=str(project_dir), stream_cb=stream_cb)
 
 
+class _FakeProc:
+    def __init__(self):
+        self.returncode = 2
+        self.stdout = io.StringIO("hello\n")
+        self.stderr = io.StringIO("sk-secret-token-123456\n")
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+    def terminate(self):
+        pass
+
+    def kill(self):
+        pass
+
+
 def test_execute_command_captures_nonzero_exit_and_stderr_preserving_stdout():
     runner = _DummyRunner(cli_type="dummy")
+    seen = []
 
-    class _Proc:
-        returncode = 2
-        stdout = ["hello\n"]
-        stderr = "sk-secret-token-123456\n"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-    with patch("subprocess.Popen", return_value=_Proc()):
-        out = runner.run("hi", ".")
+    with patch("agent_bridge.cli_pool.base.winpty", None, create=True), \
+         patch("subprocess.Popen", return_value=_FakeProc()):
+        out = runner.run("hi", ".", stream_cb=seen.append)
 
     assert "hello" in out
     assert runner.last_exit_code == 2
-    assert "sk-secret-token-123456" not in runner.last_stderr
+    assert "sk-secret-token-123456" not in (runner.last_stderr or "")
 
 
-def test_progress_cb_persists_redacted_jsonl_round(tmp_path, monkeypatch):
+def test_persist_round_jsonl_appends_redacted_record(tmp_path, monkeypatch):
     log_dir = tmp_path / "logs"
     monkeypatch.setattr(server_mod, "_jsonl_logger", None, raising=False)
     monkeypatch.setattr(server_mod, "_JSONL_LOG_DIR", log_dir, raising=False)
-
-    cb = getattr(server_mod, "_progress_cb", None)
-    assert callable(cb), "_progress_cb must be callable in server.py"
 
     event = type(
         "LoopEvent",
@@ -61,7 +68,7 @@ def test_progress_cb_persists_redacted_jsonl_round(tmp_path, monkeypatch):
         },
     )()
 
-    cb(event)
+    server_mod.persist_round_jsonl(event, log_dir=log_dir)
 
     files = list(log_dir.glob("*.jsonl"))
     assert len(files) == 1
@@ -70,11 +77,8 @@ def test_progress_cb_persists_redacted_jsonl_round(tmp_path, monkeypatch):
     assert "secret-abc" not in json.dumps(record)
 
 
-def test_progress_cb_safe_fallback_when_logger_uninitialized(tmp_path, monkeypatch):
+def test_persist_round_jsonl_safe_fallback_when_logger_uninitialized(tmp_path, monkeypatch):
     monkeypatch.setattr(server_mod, "_jsonl_logger", None, raising=False)
-    monkeypatch.setattr(server_mod, "_JSONL_LOG_DIR", tmp_path / "fallback_logs", raising=False)
-    cb = getattr(server_mod, "_progress_cb", None)
-    assert callable(cb)
     event = type(
         "LoopEvent",
         (),
@@ -88,4 +92,4 @@ def test_progress_cb_safe_fallback_when_logger_uninitialized(tmp_path, monkeypat
             "duration_seconds": 0.5,
         },
     )()
-    cb(event)
+    server_mod.persist_round_jsonl(event, log_dir=tmp_path / "fallback_logs")

@@ -316,6 +316,7 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
                                 "char_count": len(event.received_message),
                             })
                         _emit_log("INFO", "EXCHANGE", f"Round {event.round_idx} finished in {event.duration_seconds}s. Transferred {len(event.received_message)} chars.")
+                        persist_round_jsonl(event)
 
                     loop = BridgeLoop(
                         antigravity_adapter=cli_adapter,
@@ -410,3 +411,32 @@ def start_ui_server(host: str = DEFAULT_UI_HOST, port: int = DEFAULT_UI_PORT):
     except KeyboardInterrupt:
         print("\nShutting down server...")
         server.server_close()
+
+
+_JSONL_LOG_DIR = Path.home() / ".agent-bridge" / "logs"
+
+def persist_round_jsonl(event, logger=None, log_dir=None):
+    target_logger = logger if logger is not None else globals().get("_jsonl_logger")
+    if target_logger is None:
+        try:
+            from agent_bridge.jsonl_logger import PingPongJsonlLogger
+            base_dir = Path(log_dir) if log_dir is not None else Path(_JSONL_LOG_DIR)
+            base_dir.mkdir(parents=True, exist_ok=True)
+            target_logger = PingPongJsonlLogger(base_dir / "session.jsonl", session_id="ui-session")
+            globals()["_jsonl_logger"] = target_logger
+        except Exception:
+            return None
+    try:
+        return target_logger.log_round(
+            round_num=getattr(event, 'round_idx', 0),
+            sender=getattr(event, 'sender', ''),
+            receiver=getattr(event, 'receiver', ''),
+            prompt=getattr(event, 'sent_message', ''),
+            received=getattr(event, 'received_message', ''),
+            duration_seconds=float(getattr(event, 'duration_seconds', 0.0)),
+            exit_code=getattr(event, 'exit_code', None),
+            stderr=getattr(event, 'stderr', ''),
+            command=getattr(event, 'command', None),
+        )
+    except Exception:
+        return None
