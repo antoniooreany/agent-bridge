@@ -25,6 +25,7 @@ from agent_bridge.constants import (
     SUPPORTED_PROVIDERS,
 )
 from agent_bridge.providers.factory import ProviderFactory
+from agent_bridge.jsonl_logger import PingPongJsonlLogger
 
 _active_lock = threading.Lock()
 _events_queue: List[Dict[str, Any]] = []

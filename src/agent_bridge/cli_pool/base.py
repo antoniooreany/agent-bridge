@@ -60,6 +60,8 @@ class BaseCliRunner:
     ):
         self.cli_type = cli_type
         self.timeout_seconds = timeout_seconds
+        self.last_exit_code = None
+        self.last_stderr = ""
         self.stream_cb = stream_cb
 
     def _execute_with_pty(
