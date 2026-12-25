@@ -129,3 +129,11 @@ HTTP_STATUS_TOO_MANY_REQUESTS = 429
 HTTP_STATUS_INTERNAL_SERVER_ERROR = 500
 
 LOG_PREVIEW_LIMIT = 80
+
+
+def resolve_sibling_project_dir(repo_root, name: str):
+    """Resolve a default project directory as a sibling outside repo_root."""
+    from pathlib import Path
+    root_path = Path(repo_root).resolve()
+    clean_name = Path(name or "workspace").name
+    return root_path.parent / clean_name
