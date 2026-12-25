@@ -245,12 +245,12 @@
       </div>
 
       <div class="form-group">
-        <label>Max Rounds Ceiling</label>
+        <label id="maxRoundsLabel">Max Rounds Ceiling</label>
         <input type="number" id="maxRoundsInput" value="6" min="1" max="50">
       </div>
 
       <div class="form-group">
-        <label>Agent Thinking Timeout (s)</label>
+        <label id="cliTimeoutLabel">Agent Thinking Timeout (s)</label>
         <input type="number" id="cliTimeoutInput" value="30" min="10" max="3600" title="Time limit for the CLI worker before passing the baton to the AI Reviewer.">
       </div>
 
@@ -795,11 +795,23 @@
       turnStartTime = Date.now();
       updateActiveBanner(agentName, roundNum);
 
+      const maxR = document.getElementById("maxRoundsInput").value || "?";
+      document.getElementById("maxRoundsLabel").innerText = `Max Rounds Ceiling (${roundNum}/${maxR})`;
+
+      const timeLimit = document.getElementById("cliTimeoutInput").value || "?";
+
       if (timerInterval) clearInterval(timerInterval);
       timerInterval = setInterval(() => {
         if (turnStartTime) {
-          const elapsed = ((Date.now() - turnStartTime) / 1000).toFixed(1);
-          document.getElementById("liveTimer").innerText = `${elapsed}s`;
+          const elapsedSecs = (Date.now() - turnStartTime) / 1000;
+          const elapsedStr = elapsedSecs.toFixed(1);
+          document.getElementById("liveTimer").innerText = `${elapsedStr}s`;
+          
+          if (agentName.toLowerCase().includes("cli") || agentName.toLowerCase().includes("agy")) {
+             document.getElementById("cliTimeoutLabel").innerText = `Agent Thinking Timeout (${Math.floor(elapsedSecs)}/${timeLimit}s)`;
+          } else {
+             document.getElementById("cliTimeoutLabel").innerText = `Agent Thinking Timeout (s)`;
+          }
         }
       }, 100);
     }
@@ -817,6 +829,8 @@
       document.getElementById("statusDot").className = "dot gray";
       document.getElementById("statusText").innerText = "Idle";
       document.getElementById("activeBanner").className = "active-agent-banner hidden";
+      document.getElementById("maxRoundsLabel").innerText = "Max Rounds Ceiling";
+      document.getElementById("cliTimeoutLabel").innerText = "Agent Thinking Timeout (s)";
       if (timerInterval) clearInterval(timerInterval);
     }
 
