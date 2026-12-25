@@ -1,0 +1,46 @@
+Subject: [agent-bridge] pywinpty close() + CLI output format (feature/sdd-tdd-ping-pong@7215817)
+X-Unsent: 1
+Content-Type: text/plain; charset=utf-8
+
+# Bug Report: winpty.PTY missing .close() after env fix
+
+- Repo: agent-bridge (feature/sdd-tdd-ping-pong @ 7215817)
+- Status: env conversion fixed; next blocker is 'builtins.PTY' object has no attribute 'close'
+- pytest_exit=0 | cli_exit=0
+
+## Tail Log
+    Build single-file Pong in C:\Users\anton\Projects\pong-e2e-demo\index.html stric...
+  ≡ƒôÑ Received (287 chars):
+    [?9001h[?1004h[?25l[2J[m[HError: unexpected argument "C:\\Users\\anton\\Ap...
+
+============================================================
+HALTED: MAX ROUNDS CEILING REACHED (Rounds: 1)
+============================================================
+
+===== FINAL RESULT =====
+[?9001h[?1004h[?25l[2J[m[HError: unexpected argument "C:\\Users\\anton\\AppData\\Local\\agy\\bin\\agy.EXE".
+
+Prompts are read only from -p/--print, -i/--prompt-interactive, or stdin, so this argument would have been ignored.
+
+]0;C:\Users\anton\AppData\Local\agy\bin\agy.EXE[?25h
+============================================================
+
+---
+# Draft Bug Report: External CLI Output Format Mismatch (Gemini CLI / CLI Pool)
+
+- Component: agent-bridge CLI adapters / Gemini CLI output parser
+- Related references in repo:
+  - C:\Users\anton\Projects\agent-bridge\.venv\Lib\site-packages\pip\_vendor\rich\_emoji_codes.py:107
+  - C:\Users\anton\Projects\agent-bridge\docs\PLAN.md:16
+  - C:\Users\anton\Projects\agent-bridge\docs\PLAN.md:30
+  - C:\Users\anton\Projects\agent-bridge\docs\PLAN.md:32
+  - C:\Users\anton\Projects\agent-bridge\docs\PLAN.md:36
+  - C:\Users\anton\Projects\agent-bridge\docs\PLAN.md:48
+  - C:\Users\anton\Projects\agent-bridge\docs\SPECIFICATION.md:9
+  - C:\Users\anton\Projects\agent-bridge\docs\SPECIFICATION.md:18
+  - C:\Users\anton\Projects\agent-bridge\docs\SPECIFICATION.md:23
+  - C:\Users\anton\Projects\agent-bridge\docs\SPECIFICATION.md:61
+- Issue: Non-JSON / ANSI-wrapped / streaming CLI output can break strict parsers or turn contracts.
+- Expected: Clean structured JSON or documented --output-format schema with deterministic exit codes.
+- Next action: Attach raw stdout/stderr sample from a failing Gemini CLI run before opening upstream issue.
+Issue URL: https://github.com/google-gemini/gemini-cli/issues/new?title=fix%28output%29%3A%20normalize%20CLI%20output%20format%20for%20bridge%2Fautomation%20consumers

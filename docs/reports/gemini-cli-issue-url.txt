@@ -1,0 +1,1 @@
+https://github.com/google-gemini/gemini-cli/issues/new?title=fix%28output%29%3A%20normalize%20CLI%20output%20format%20for%20bridge%2Fautomation%20consumers
