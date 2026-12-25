@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 from agent_bridge.exceptions import AdapterError
+from agent_bridge.constants import DEFAULT_CLI_TIMEOUT_SECONDS
 
 
 def find_agy_executable() -> Optional[str]:
@@ -58,75 +59,127 @@ def _default_runner(
         cmd.extend(["--add-dir", project_dir])
 
     clean_env = dict(os.environ)
-    clean_env["TERM"] = "dumb"
     clean_env["CI"] = "1"
     clean_env["NO_COLOR"] = "1"
+    # Do not set TERM=dumb, as we want to emulate a real terminal
 
     stdout_lines = []
-    stderr_lines = []
-
+    
     try:
-        proc = subprocess.Popen(
-            cmd,
-            cwd=target_cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            stdin=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            env=clean_env,
-        )
+        if os.name == "nt":
+            import winpty
+            
+            # Use pywinpty on Windows
+            pty = winpty.PTY(120, 30)
+            # winpty requires the executable as a string, and args in a string or list
+            import subprocess
+            cmd_str = subprocess.list2cmdline(cmd)
+            pty.spawn(agy_path, cmd_str, env=clean_env, cwd=target_cwd)
+            
+            def read_output():
+                while True:
+                    try:
+                        data = pty.read(1024)
+                        if not data:
+                            break
+                        # Handle basic ansi stripping or just pass it
+                        stdout_lines.append(data)
+                        if stream_cb:
+                            stream_cb(data.strip())
+                    except Exception:
+                        break
 
-        # Close stdin immediately so agy never hangs on interactive user input
-        if proc.stdin:
-            try:
-                proc.stdin.close()
-            except Exception:
-                pass
+            t_out = threading.Thread(target=read_output, daemon=True)
+            t_out.start()
+            
+            start_time = time.time()
+            timeout = DEFAULT_CLI_TIMEOUT_SECONDS
+            
+            while pty.isalive():
+                if time.time() - start_time > timeout:
+                    pty.close()
+                    full_stdout = "".join(stdout_lines).strip()
+                    return full_stdout + f"\n\n[SYSTEM: Agent paused after reaching {timeout}s time limit. Handing over to Reviewer.]"
+                time.sleep(0.2)
+                
+            t_out.join(timeout=2)
+            pty.close()
+            
+            full_stdout = "".join(stdout_lines).strip()
+            return full_stdout or "Empty response received from Antigravity CLI."
 
-        def read_stdout():
-            for line in iter(proc.stdout.readline, ""):
-                stdout_lines.append(line)
-                if stream_cb and line.strip():
-                    stream_cb(line.strip())
+        else:
+            # POSIX systems (Linux/Mac)
+            import pty
+            import select
+            
+            master_fd, slave_fd = pty.openpty()
+            
+            proc = subprocess.Popen(
+                cmd,
+                cwd=target_cwd,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=clean_env,
+            )
+            
+            os.close(slave_fd)
+            
+            def read_pty():
+                while True:
+                    r, _, _ = select.select([master_fd], [], [], 0.1)
+                    if r:
+                        try:
+                            data = os.read(master_fd, 1024).decode("utf-8", "replace")
+                            if not data:
+                                break
+                            stdout_lines.append(data)
+                            if stream_cb and data.strip():
+                                stream_cb(data.strip())
+                        except OSError:
+                            break
+                    if proc.poll() is not None:
+                        # read any remaining data
+                        try:
+                            data = os.read(master_fd, 1024).decode("utf-8", "replace")
+                            if data:
+                                stdout_lines.append(data)
+                                if stream_cb and data.strip():
+                                    stream_cb(data.strip())
+                        except OSError:
+                            pass
+                        break
 
-        def read_stderr():
-            for line in iter(proc.stderr.readline, ""):
-                stderr_lines.append(line)
-                if stream_cb and line.strip():
-                    stream_cb(f"[stderr] {line.strip()}")
-
-        t_out = threading.Thread(target=read_stdout, daemon=True)
-        t_err = threading.Thread(target=read_stderr, daemon=True)
-        t_out.start()
-        t_err.start()
-
-        # Wait with 120s timeout
-        start_time = time.time()
-        timeout = 180
-        while proc.poll() is None:
-            if time.time() - start_time > timeout:
-                proc.kill()
-                raise subprocess.TimeoutExpired(cmd, timeout)
-            time.sleep(0.2)
-
-        t_out.join(timeout=2)
-        t_err.join(timeout=2)
-
+            t_out = threading.Thread(target=read_pty, daemon=True)
+            t_out.start()
+            
+            start_time = time.time()
+            timeout = DEFAULT_CLI_TIMEOUT_SECONDS
+            while proc.poll() is None:
+                if time.time() - start_time > timeout:
+                    proc.kill()
+                    full_stdout = "".join(stdout_lines).strip()
+                    return full_stdout + f"\n\n[SYSTEM: Agent paused after reaching {timeout}s time limit. Handing over to Reviewer.]"
+                time.sleep(0.2)
+                
+            t_out.join(timeout=2)
+            os.close(master_fd)
+            
+            full_stdout = "".join(stdout_lines).strip()
+            
+            if proc.returncode != 0 and not full_stdout:
+                raise AdapterError(f"Antigravity CLI exited with code {proc.returncode}")
+                
+            return full_stdout or "Empty response received from Antigravity CLI."
+            
     except subprocess.TimeoutExpired as exc:
         raise AdapterError(f"Antigravity CLI execution timed out in {target_cwd}: {exc}") from exc
     except Exception as exc:
         raise AdapterError(f"Failed to spawn Antigravity CLI process: {exc}") from exc
-
-    full_stdout = "".join(stdout_lines).strip()
-    full_stderr = "".join(stderr_lines).strip()
-
-    if proc.returncode != 0 and not full_stdout:
-        err_msg = full_stderr if full_stderr else f"Exit code {proc.returncode}"
-        raise AdapterError(f"Antigravity CLI exited with code {proc.returncode}: {err_msg}")
-
-    return full_stdout or full_stderr or "Empty response received from Antigravity CLI."
 
 
 def _extract_text(raw_response: Any) -> str:

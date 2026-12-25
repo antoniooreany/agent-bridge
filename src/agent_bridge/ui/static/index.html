@@ -32,10 +32,20 @@
     .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: blink 1.2s infinite ease-in-out; }
     @keyframes blink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.3; transform: scale(0.8); } }
 
-    .layout { display: grid; grid-template-columns: 420px 1fr; gap: 18px; flex: 1; min-height: 750px; }
-    @media (max-width: 1024px) { .layout { grid-template-columns: 1fr; } }
+    .layout { display: flex; gap: 18px; flex: 1; min-height: 750px; overflow: hidden; }
+    @media (max-width: 1024px) { .layout { flex-direction: column; } }
 
-    .panel { background: var(--card-bg); border: 1px solid var(--panel-border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--card-bg); border: 1px solid var(--panel-border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+    .panel.config-panel { width: 420px; min-width: 300px; flex-shrink: 0; overflow-y: auto; }
+    .panel.chat-container { flex: 1; min-width: 400px; }
+
+    .resizer { width: 8px; cursor: col-resize; background-color: transparent; transition: background-color 0.2s; border-radius: 4px; margin: 0 -13px; z-index: 10; flex-shrink: 0; }
+    .resizer:hover, .resizer.resizing { background-color: var(--primary); }
+
+    .h-resizer { height: 8px; cursor: row-resize; background-color: transparent; transition: background-color 0.2s; border-radius: 4px; margin: -4px 0; z-index: 10; flex-shrink: 0; }
+    .h-resizer:hover, .h-resizer.resizing { background-color: var(--primary); }
+
+
     .panel h2 { font-size: 1.05rem; color: var(--text); border-bottom: 1px solid var(--panel-border); padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
 
     .form-group { display: flex; flex-direction: column; gap: 5px; }
@@ -86,7 +96,7 @@
     .msg-body { white-space: pre-wrap; word-break: break-word; line-height: 1.5; color: var(--text); }
     .msg-footer { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
 
-    .live-stream-box { background: #0b1120; border: 1px dashed #334155; border-radius: 6px; padding: 10px 12px; font-family: monospace; font-size: 0.8rem; color: #38bdf8; max-height: 160px; overflow-y: auto; white-space: pre-wrap; }
+    .live-stream-box { background: #0b1120; border: 1px dashed #334155; border-radius: 6px; padding: 10px 12px; font-family: monospace; font-size: 0.8rem; color: #38bdf8; flex: 1; overflow-y: auto; white-space: pre-wrap; }
 
     .btn-copy { background: #1e293b; border: 1px solid #334155; color: var(--text-muted); padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; }
     .btn-copy:hover { color: var(--text); background: #334155; }
@@ -114,7 +124,7 @@
 
   <div class="layout">
     <!-- Configuration Panel -->
-    <div class="panel">
+    <div class="panel config-panel" id="configPanel">
       <h2>⚙ Configuration</h2>
 
       <!-- Environment & CLI Status Box -->
@@ -198,7 +208,10 @@
       <!-- Project Context Directory -->
       <div class="form-group">
         <label>📂 Project / Workspace Context</label>
-        <input type="text" id="projectDirInput" placeholder="C:\path\to\project">
+        <div style="display: flex; gap: 8px;">
+          <input type="text" id="projectDirInput" placeholder="C:\path\to\project" style="flex-grow: 1;">
+          <button id="browseDirBtn" type="button" style="padding: 10px 15px; background: #3b3b58; border: 1px solid #45456b; color: #a1a1b5; border-radius: 4px; cursor: pointer; transition: background 0.2s;">Browse...</button>
+        </div>
       </div>
 
       <!-- Side 2: AI Reviewer -->
@@ -237,6 +250,11 @@
       </div>
 
       <div class="form-group">
+        <label>Agent Thinking Timeout (s)</label>
+        <input type="number" id="cliTimeoutInput" value="30" min="10" max="3600" title="Time limit for the CLI worker before passing the baton to the AI Reviewer.">
+      </div>
+
+      <div class="form-group">
         <label>Initial Prompt / Task</label>
         <textarea id="promptInput" placeholder="Enter task instructions for Worker CLI and AI Reviewer..."></textarea>
       </div>
@@ -247,8 +265,12 @@
       </div>
     </div>
 
+    <!-- Resizer element for resizing panels -->
+    <div class="resizer" id="resizer"></div>
+
     <!-- Live Stream & Telemetry Panel -->
     <div class="panel chat-container">
+      <div id="topSection" style="display: flex; flex-direction: column; flex-shrink: 0; gap: 8px;">
       <div class="tab-bar">
         <button class="tab-btn active" id="tabChat" onclick="switchTab('chat')">💬 Live Dialogue Stream</button>
         <button class="tab-btn" id="tabAudit" onclick="switchTab('audit')">📜 Structured Telemetry</button>
@@ -270,6 +292,11 @@
         <div id="liveStreamText"></div>
       </div>
 
+      </div>
+
+      <div class="h-resizer" id="hResizer"></div>
+
+      <div id="bottomSection" style="display: flex; flex-direction: column; flex: 1; min-height: 100px; overflow: hidden;">
       <!-- Tab 1: Chat Stream -->
       <div id="messagesStream" class="messages-stream">
         <div id="emptyPlaceholder" style="text-align: center; color: var(--text-muted); margin-top: 80px;">
@@ -308,6 +335,7 @@
         <div id="rawLogLines" style="font-family: monospace; font-size: 0.78rem; display: flex; flex-direction: column; gap: 4px; color: #cbd5e1;">
           <div style="color: var(--text-muted);">System ready. Telemetry listening...</div>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -389,6 +417,18 @@
 
     const STATE_KEY = "AGENT_BRIDGE_PERSISTENT_FORM_STATE_V3";
 
+    // Display labels for the worker (CLI) side of the bridge.
+    // Must match the mapping on the server side so the active-agent banner
+    // and the chat stream badge agree on which CLI is actually running.
+    const workerDisplayLabels = {
+      antigravity: "ANTIGRAVITY CLI",
+      claude: "CLAUDE CODE CLI",
+      copilot: "COPILOT CLI",
+      aider: "AIDER CLI",
+      llm: "LLM CLI",
+      custom: "CUSTOM CLI"
+    };
+
     function updateModelPresets(provider, selectedModel) {
       const presetSel = document.getElementById("modelPresetSelect");
       presetSel.innerHTML = "";
@@ -424,6 +464,7 @@
           provider: document.getElementById("providerSelect").value,
           model: document.getElementById("modelPresetSelect").value,
           max_rounds: document.getElementById("maxRoundsInput").value,
+          cli_timeout_seconds: document.getElementById("cliTimeoutInput").value,
           prompt: document.getElementById("promptInput").value
         };
         localStorage.setItem(STATE_KEY, JSON.stringify(state));
@@ -446,6 +487,7 @@
           updateModelPresets(s.provider, s.model || defaultModels[s.provider]);
         }
         if (s.max_rounds) document.getElementById("maxRoundsInput").value = s.max_rounds;
+        if (s.cli_timeout_seconds) document.getElementById("cliTimeoutInput").value = s.cli_timeout_seconds;
         if (s.prompt) document.getElementById("promptInput").value = s.prompt;
         return true;
       } catch (e) {
@@ -454,6 +496,22 @@
     }
 
     function setupFormListeners() {
+      const browseBtn = document.getElementById("browseDirBtn");
+      if (browseBtn) {
+        browseBtn.addEventListener("click", async () => {
+          try {
+            const res = await fetch("/api/browse_dir");
+            const data = await res.json();
+            if (data.path) {
+              document.getElementById("projectDirInput").value = data.path;
+              saveState();
+            }
+          } catch (e) {
+            console.error("Failed to browse directory:", e);
+          }
+        });
+      }
+
       const inputs = ["projectDirInput", "customCliInput", "maxRoundsInput", "promptInput"];
       inputs.forEach(id => {
         const el = document.getElementById(id);
@@ -576,6 +634,7 @@
       }
 
       const workerCli = document.getElementById("workerCliSelect").value;
+      const cliLabel = workerDisplayLabels[workerCli] || `${workerCli.toUpperCase()} CLI`;
       const payload = {
         prompt: prompt,
         worker_cli: workerCli,
@@ -585,10 +644,11 @@
         model: document.getElementById("modelPresetSelect").value.trim(),
         stop_word: "[[BRIDGE_DONE]]",
         max_rounds: parseInt(document.getElementById("maxRoundsInput").value) || 6,
+        cli_timeout_seconds: parseFloat(document.getElementById("cliTimeoutInput").value) || 30,
         first_turn: "cli"
       };
 
-      setRunningUI(`${workerCli.toUpperCase()} CLI`, 1);
+      setRunningUI(cliLabel, 1);
       document.getElementById("messagesStream").innerHTML = "";
       document.getElementById("auditTableBody").innerHTML = "";
       document.getElementById("liveStreamText").innerText = "";
@@ -774,6 +834,78 @@
 
     function escapeJs(str) {
       return str.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$/g, "\\$");
+    }
+
+    // Resizer logic
+    const resizer = document.getElementById('resizer');
+    const configPanel = document.getElementById('configPanel');
+    let isResizing = false;
+
+    resizer.addEventListener('mousedown', (e) => {
+      isResizing = true;
+      resizer.classList.add('resizing');
+      document.body.style.cursor = 'col-resize';
+      // Disable text selection during drag
+      document.body.style.userSelect = 'none';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!isResizing) return;
+      
+      // Calculate new width based on mouse position
+      // The offset is the x-coordinate of the mouse relative to the viewport
+      // Subtracting a small margin for padding (e.g. 20px)
+      let newWidth = e.clientX - 20; 
+      
+      // Set constraints
+      if (newWidth < 250) newWidth = 250;
+      if (newWidth > window.innerWidth - 400) newWidth = window.innerWidth - 400;
+      
+      configPanel.style.width = `${newWidth}px`;
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (isResizing) {
+        isResizing = false;
+        resizer.classList.remove('resizing');
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        // Save the width to localStorage or state if needed
+      }
+    });
+
+    
+    // Vertical resizer logic
+    const hResizer = document.getElementById('hResizer');
+    const topSection = document.getElementById('topSection');
+    let isHResizing = false;
+
+    if (hResizer) {
+      hResizer.addEventListener('mousedown', (e) => {
+        isHResizing = true;
+        hResizer.classList.add('resizing');
+        document.body.style.cursor = 'row-resize';
+        document.body.style.userSelect = 'none';
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!isHResizing) return;
+        const container = topSection.parentElement;
+        const containerRect = container.getBoundingClientRect();
+        let newHeight = e.clientY - containerRect.top;
+        if (newHeight < 100) newHeight = 100;
+        if (newHeight > containerRect.height - 100) newHeight = containerRect.height - 100;
+        topSection.style.height = newHeight + 'px';
+      });
+
+      document.addEventListener('mouseup', () => {
+        if (isHResizing) {
+          isHResizing = false;
+          if (hResizer) hResizer.classList.remove('resizing');
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+        }
+      });
     }
 
     setupFormListeners();

@@ -23,7 +23,7 @@ class CopilotRunner(BaseCliRunner):
         stream_cb: Optional[Callable[[str], None]] = None,
     ) -> str:
         if "gh" in self.bin_path:
-            cmd = [self.bin_path, "copilot", "suggest", "-t", "shell", prompt]
+            cmd = [self.bin_path, "copilot", "-p", prompt, "--yolo"]
         else:
-            cmd = [self.bin_path, "suggest", prompt]
+            cmd = [self.bin_path, "-p", prompt, "--yolo"]
         return self._execute_command(cmd, project_dir=project_dir, stream_cb=stream_cb)

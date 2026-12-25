@@ -66,6 +66,7 @@ class BridgeLoop:
         progress_callback: Optional[Callable[[LoopEvent], None]] = None,
         on_turn_start: Optional[Callable[[int, str, str], None]] = None,
         provider_name: str = "AI Provider",
+        worker_label: str = "ANTIGRAVITY CLI",
     ):
         self._agy = antigravity_adapter
         self._provider = perplexity_adapter
@@ -75,6 +76,7 @@ class BridgeLoop:
         self._progress_callback = progress_callback
         self._on_turn_start = on_turn_start
         self._provider_name = provider_name
+        self._worker_label = worker_label
 
     def run(
         self,
@@ -86,7 +88,7 @@ class BridgeLoop:
         current_party = first_turn.lower()
         events: List[LoopEvent] = []
 
-        agy_label = "ANTIGRAVITY CLI"
+        agy_label = self._worker_label
         ai_label = self._provider_name.upper()
 
         for round_idx in range(1, self._max_rounds + 1):

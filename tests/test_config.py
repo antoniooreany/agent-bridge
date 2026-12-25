@@ -33,3 +33,10 @@ def test_defaults_applied_when_optional_vars_absent(monkeypatch):
     assert config.max_rounds == DEFAULT_MAX_ROUNDS
     assert config.model == DEFAULT_OPENAI_MODEL
     assert config.round_delay_seconds == DEFAULT_ROUND_DELAY_SECONDS
+
+def test_default_cli_timeout_is_30s(monkeypatch):
+    monkeypatch.setenv("BRIDGE_PROVIDER", "mock")
+    monkeypatch.delenv("BRIDGE_CLI_TIMEOUT_SECONDS", raising=False)
+    
+    config = BridgeConfig.load_from_env()
+    assert config.cli_timeout_seconds == 30.0
