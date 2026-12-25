@@ -239,6 +239,7 @@ class BaseCliRunner:
 
         try:
             proc.wait(timeout=5.0)
+            self.last_exit_code = getattr(proc, 'returncode', None)
         except subprocess.TimeoutExpired:
             proc.kill()
 
