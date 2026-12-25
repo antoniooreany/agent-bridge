@@ -1,6 +1,6 @@
 """Provider Factory for instantiating AI backend adapters."""
 
-from typing import Any
+from typing import Any, Callable, Optional
 from agent_bridge.config import BridgeConfig
 from agent_bridge.constants import (
     DEFAULT_CLAUDE_MODEL,
@@ -41,7 +41,7 @@ class ProviderFactory:
     """Factory creating provider client instances from configuration."""
 
     @staticmethod
-    def create(config: BridgeConfig) -> Any:
+    def create(config: BridgeConfig, log_cb: Optional[Callable[[str], None]] = None, stream_cb=None) -> Any:
         provider = config.provider.lower()
 
         if provider == PROVIDER_MOCK:
@@ -63,6 +63,7 @@ class ProviderFactory:
                 api_keys=config.gemini_api_keys,
                 model=config.model or DEFAULT_GEMINI_MODEL,
                 timeout_seconds=config.timeout_seconds,
+                stream_cb=stream_cb if stream_cb is not None else log_cb,
             )
 
         if provider == PROVIDER_GROK:

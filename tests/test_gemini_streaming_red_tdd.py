@@ -25,9 +25,8 @@ def test_provider_factory_forwards_stream_cb_to_gemini_client() -> None:
     factory = ProviderFactory()
 
     client = factory.create(
-        provider="gemini",
-        api_keys=["AIzaSyFirstKey1234567890"],
-        stream_cb=stream_cb,
+        type("Cfg", (), {"provider": "gemini", "gemini_api_keys": ["AIzaSyFirstKey1234567890"], "model": "gemini-2.5-flash", "timeout_seconds": 30})(),
+        stream_cb,
     )
 
     assert isinstance(client, GeminiClient)
@@ -148,3 +147,5 @@ def test_gemini_stream_and_telemetry_redact_all_token_formats(
 
     for token in SECRET_TOKENS:
         assert token not in serialized
+
+
