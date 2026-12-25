@@ -21,3 +21,5 @@ build/
 0.26.0
 *.log
 .aider*
+
+.pad-backup/

@@ -35,3 +35,28 @@ def test_jsonl_logger_records_round_stderr_exit_code_and_redacts_secrets(tmp_pat
     assert rec["char_count"] == len("[[BRIDGE_DONE]]")
     assert "sk-secret-1234567890abcdef" not in lines[0]
     assert "timestamp" in rec
+
+def test_jsonl_logger_redacts_github_tokens_in_command(tmp_path):
+    from agent_bridge.jsonl_logger import PingPongJsonlLogger
+    import json
+
+    log_path = tmp_path / "github_tokens.jsonl"
+    logger = PingPongJsonlLogger(log_path, "gh-redact-test")
+    ghp = "ghp_FakeGitHubToken9876543210"
+    pat = "github_pat_FakePatToken1234567890"
+    logger.log_round(
+        round_num=1,
+        sender="ai",
+        receiver="antigravity",
+        prompt="check",
+        received="ok",
+        duration_seconds=0.1,
+        exit_code=0,
+        stderr="",
+        command=["opencode", "run", f"--token={ghp}", "--api-key", pat],
+    )
+    raw = log_path.read_text(encoding="utf-8")
+    assert ghp not in raw
+    assert pat not in raw
+    record = json.loads(raw.strip())
+    assert record["command"]
