@@ -87,7 +87,11 @@ class GeminiClient:
                 err_str = str(exc)
                 last_error_msg = err_str
 
-                if "429" in err_str or "Quota exceeded" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                if (
+                    "429" in err_str or "Quota exceeded" in err_str or "RESOURCE_EXHAUSTED" in err_str
+                    or "HTTP 500" in err_str or "HTTP 502" in err_str or "HTTP 503" in err_str
+                    or "HTTP 504" in err_str
+                ):
                     delay = extract_retry_delay_seconds(err_str, default_delay=5.0)
                     now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -95,7 +99,7 @@ class GeminiClient:
                         prev_idx = self._current_key_idx
                         self._current_key_idx = (self._current_key_idx + 1) % total_keys
                         self._log(
-                            f"⚠️ Gemini Key #{prev_idx + 1} ({key_preview}) hit rate limit (HTTP 429 at {now_ts}). "
+                            f"⚠️ Gemini Key #{prev_idx + 1} ({key_preview}) hit limit or server error (at {now_ts}). "
                             f"Rotating to Key #{self._current_key_idx + 1}..."
                         )
                         continue
@@ -103,7 +107,7 @@ class GeminiClient:
                     # Single key case: wait and retry if within limits
                     if attempt < max_attempts:
                         self._log(
-                            f"⏳ Gemini Rate limit (HTTP 429 at {now_ts}). "
+                            f"⏳ Gemini Rate limit or server error (at {now_ts}). "
                             f"Waiting {delay:.1f}s before retry (Attempt {attempt}/{max_attempts})..."
                         )
                         time.sleep(delay)

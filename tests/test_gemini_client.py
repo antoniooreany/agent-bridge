@@ -81,3 +81,21 @@ def test_gemini_single_key_auto_retry_recovers(monkeypatch):
     result = client.send("Hello")
     assert result == "Success on retry"
     assert attempts[0] == 2
+
+def test_gemini_503_retry_recovers(monkeypatch):
+    attempts = [0]
+
+    def mock_post(*args, **kwargs):
+        attempts[0] += 1
+        if attempts[0] == 1:
+            return MockResponse(status_code=503, text="This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.")
+        return MockResponse(
+            status_code=200,
+            json_data={"choices": [{"message": {"content": "Success on 503 retry"}}]},
+        )
+
+    monkeypatch.setattr(requests, "post", mock_post)
+    client = GeminiClient(api_keys=["gemini-key-1"], max_retries=2)
+    result = client.send("Hello")
+    assert result == "Success on 503 retry"
+    assert attempts[0] == 2
