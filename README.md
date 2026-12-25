@@ -29,16 +29,12 @@
 # Clone repository
 git clone https://github.com/antoniooreany/agent-bridge.git
 cd agent-bridge
-
-# Create & activate virtual environment
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
 ```
 
 ### 2. Launching Interactive Web Dashboard (UI)
 
 ```powershell
-.venv\Scripts\python -m agent_bridge.cli --ui
+.\run.ps1 --ui
 ```
 Opens the interactive Web UI at `http://127.0.0.1:8765`, where you can select providers, configure multi-keys, start/stop loops, and observe the live bi-directional stream.
 
@@ -46,33 +42,35 @@ Opens the interactive Web UI at `http://127.0.0.1:8765`, where you can select pr
 
 ## 💻 CLI Usage Examples
 
+*(Note: `.\run.ps1` automatically creates `.venv` and installs dependencies if they are missing)*
+
 ### 1. Instant Offline Test (Mock Mode, 0 keys needed)
 ```powershell
-.venv\Scripts\python -m agent_bridge.cli --provider mock --prompt "Solve task X"
+.\run.ps1 --provider mock --prompt "Solve task X"
 ```
 
 ### 2. Google Gemini with 4 Accounts Multi-Key Rotation
 ```powershell
 # Supply one or multiple keys (comma-separated). Rotates automatically on 429!
 $env:GEMINI_API_KEYS = "AIzaSyKey1...,AIzaSyKey2...,AIzaSyKey3...,AIzaSyKey4..."
-.venv\Scripts\python -m agent_bridge.cli --provider gemini --model gemini-2.5-pro --prompt "Review code"
+.\run.ps1 --provider gemini --model gemini-2.5-pro --prompt "Review code"
 ```
 
 ### 3. OpenAI (ChatGPT)
 ```powershell
 $env:OPENAI_API_KEY = "sk-proj-..."
-.venv\Scripts\python -m agent_bridge.cli --provider openai --model gpt-4o --prompt "Build feature Y"
+.\run.ps1 --provider openai --model gpt-4o --prompt "Build feature Y"
 ```
 
 ### 4. Local Ollama (Free, Local GPU/CPU)
 ```powershell
-.venv\Scripts\python -m agent_bridge.cli --provider ollama --model qwen2.5-coder --prompt "Refactor functions"
+.\run.ps1 --provider ollama --model qwen2.5-coder --prompt "Refactor functions"
 ```
 
 ### 5. Anthropic Claude
 ```powershell
 $env:ANTHROPIC_API_KEY = "sk-ant-..."
-.venv\Scripts\python -m agent_bridge.cli --provider claude --model claude-3-7-sonnet-20250219 --prompt "Design system"
+.\run.ps1 --provider claude --model claude-3-7-sonnet-20250219 --prompt "Design system"
 ```
 
 ---
@@ -80,7 +78,7 @@ $env:ANTHROPIC_API_KEY = "sk-ant-..."
 ## 🧪 Testing (TDD)
 
 ```powershell
-.venv\Scripts\pytest
+.\run.ps1 test
 ```
 
 ---
