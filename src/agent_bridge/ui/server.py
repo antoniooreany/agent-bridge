@@ -1,3 +1,19 @@
+from pathlib import Path
+_jsonl_logger = None
+_JSONL_LOG_DIR = Path.home() / ".agent-bridge" / "logs"
+
+def _ensure_jsonl_logger():
+    global _jsonl_logger
+    if _jsonl_logger is None:
+        try:
+            from agent_bridge.jsonl_logger import PingPongJsonlLogger
+            log_dir = Path(_JSONL_LOG_DIR)
+            log_dir.mkdir(parents=True, exist_ok=True)
+            _jsonl_logger = PingPongJsonlLogger(log_dir / "session.jsonl", session_id="ui-session")
+        except Exception:
+            return None
+    return _jsonl_logger
+
 """Lightweight Web UI Server for Agent Bridge with Comprehensive Telemetry & System Logs."""
 
 from datetime import datetime

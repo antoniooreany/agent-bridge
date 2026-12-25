@@ -252,6 +252,8 @@ class BaseCliRunner:
     ) -> str:
         effective_cb = stream_cb or self.stream_cb
         effective_cwd = project_dir or os.getcwd()
+        self.last_exit_code = None
+        self.last_stderr = ""
 
         def _log(msg: str):
             if effective_cb:
