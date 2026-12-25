@@ -11,6 +11,17 @@ from agent_bridge.exceptions import AdapterError
 from agent_bridge.constants import DEFAULT_CLI_TIMEOUT_SECONDS
 
 
+def _normalize_pty_env(env):
+    if env is None:
+        return None
+    return {str(k): str(v) for k, v in dict(env).items() if v is not None}
+
+def _encode_winpty_env_block(env):
+    norm = _normalize_pty_env(env)
+    if not norm:
+        return None
+    payload = "\0".join(f"{k}={v}" for k, v in norm.items()) + "\0"
+    return payload.encode("utf-8", errors="replace")
 def find_agy_executable() -> Optional[str]:
     """Locates the agy CLI binary on the system."""
     path_from_shutil = shutil.which("agy") or shutil.which("agy.exe")
@@ -74,7 +85,7 @@ def _default_runner(
             # winpty requires the executable as a string, and args in a string or list
             import subprocess
             cmd_str = subprocess.list2cmdline(cmd)
-            pty.spawn(agy_path, cmd_str, env=clean_env, cwd=target_cwd)
+            pty.spawn(agy_path, cmd_str, env=_encode_winpty_env_block(clean_env), cwd=target_cwd)
             
             def read_output():
                 while True:

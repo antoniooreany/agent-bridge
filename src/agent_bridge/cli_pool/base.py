@@ -12,6 +12,12 @@ import time
 from typing import Callable, List, Optional
 from agent_bridge.exceptions import AdapterError
 
+
+def _normalize_pty_env(env):
+    if env is None:
+        return None
+    return {str(k): str(v) for k, v in dict(env).items() if v is not None}
+
 # Try importing winpty for Windows Pseudo-Terminal (ConPTY) support
 try:
     import winpty
@@ -72,7 +78,7 @@ class BaseCliRunner:
             env = os.environ.copy()
             log_fn(f"DEBUG winpty cmd list: {cmd}")
             # winpty handles lists properly on Windows and avoids FileNotFoundError for paths with spaces
-            pty = winpty.PtyProcess.spawn(cmd, cwd=cwd, env=env, dimensions=(40, 140))
+            pty = winpty.PtyProcess.spawn(cmd, cwd=cwd, env=_normalize_pty_env(env), dimensions=(40, 140))
         except Exception as exc:
             log_fn(f"⚠️ ConPTY spawn failed ({exc}), falling back to Standard Subprocess...")
             return self._execute_with_subprocess(cmd, cwd, effective_cb, log_fn)
