@@ -141,7 +141,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     max_rounds = args.max_rounds or base_config.max_rounds
     round_delay = args.delay if args.delay is not None else base_config.round_delay_seconds
     model = args.model or base_config.model
-    project_dir = args.project_dir or base_config.project_dir or os.getcwd()
+    project_dir = args.project_dir or base_config.project_dir
+    if not project_dir:
+        try:
+            from pathlib import Path
+            from agent_bridge.constants import resolve_sibling_project_dir
+            sibling_name = os.environ.get("BRIDGE_SIBLING_PROJECT_NAME", "").strip()
+            if sibling_name:
+                project_dir = str(resolve_sibling_project_dir(Path(__file__).resolve().parents[2], sibling_name))
+        except Exception:
+            project_dir = None
+    project_dir = project_dir or os.getcwd()
     
     if project_dir and not os.path.exists(project_dir):
         try:
