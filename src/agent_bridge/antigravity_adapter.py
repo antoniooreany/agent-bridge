@@ -20,8 +20,8 @@ def _encode_winpty_env_block(env):
     norm = _normalize_pty_env(env)
     if not norm:
         return None
-    payload = "\0".join(f"{k}={v}" for k, v in norm.items()) + "\0"
-    return payload.encode("utf-8", errors="replace")
+    sep = chr(0)
+    return sep.join(f"{k}={v}" for k, v in norm.items()) + sep
 def find_agy_executable() -> Optional[str]:
     """Locates the agy CLI binary on the system."""
     path_from_shutil = shutil.which("agy") or shutil.which("agy.exe")
@@ -56,9 +56,7 @@ def _default_runner(
         )
 
     target_cwd = project_dir if (project_dir and os.path.isdir(project_dir)) else os.getcwd()
-    cmd = [
-        agy_path,
-        "--print",
+    cmd = ["--print",
         message,
         "--dangerously-skip-permissions",
         "--disable-slash-commands",
@@ -85,6 +83,8 @@ def _default_runner(
             # winpty requires the executable as a string, and args in a string or list
             import subprocess
             cmd_str = subprocess.list2cmdline(cmd)
+            if cmd and os.path.normcase(str(cmd[0])).endswith(('agy', 'agy.exe')):
+                cmd_str = subprocess.list2cmdline(cmd[1:])
             pty.spawn(agy_path, cmd_str, env=_encode_winpty_env_block(clean_env), cwd=target_cwd)
             
             def read_output():
@@ -108,13 +108,13 @@ def _default_runner(
             
             while pty.isalive():
                 if time.time() - start_time > timeout:
-                    pty.close()
+                    if hasattr(pty, "close"): pty.close()
                     full_stdout = "".join(stdout_lines).strip()
                     return full_stdout + f"\n\n[SYSTEM: Agent paused after reaching {timeout}s time limit. Handing over to Reviewer.]"
                 time.sleep(0.2)
                 
             t_out.join(timeout=2)
-            pty.close()
+            if hasattr(pty, "close"): pty.close()
             
             full_stdout = "".join(stdout_lines).strip()
             return full_stdout or "Empty response received from Antigravity CLI."
