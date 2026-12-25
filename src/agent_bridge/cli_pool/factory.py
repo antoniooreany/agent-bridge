@@ -10,6 +10,7 @@ from agent_bridge.cli_pool.claude_runner import ClaudeRunner, find_claude_bin
 from agent_bridge.cli_pool.copilot_runner import CopilotRunner, find_copilot_bin
 from agent_bridge.cli_pool.custom_runner import CustomRunner
 from agent_bridge.cli_pool.llm_runner import LlmRunner, find_llm_bin
+from agent_bridge.cli_pool.opencode_runner import OpenCodeRunner, find_opencode_bin
 from agent_bridge.exceptions import AdapterError
 
 
@@ -24,6 +25,7 @@ class CliFactory:
         copilot_path = find_copilot_bin()
         aider_path = find_aider_bin()
         llm_path = find_llm_bin()
+        opencode_path = find_opencode_bin()
 
         return {
             "antigravity": bool(os.path.exists(agy_path) or shutil.which("agy")),
@@ -31,6 +33,7 @@ class CliFactory:
             "copilot": bool(shutil.which(copilot_path) or os.path.exists(copilot_path)),
             "aider": bool(shutil.which(aider_path) or os.path.exists(aider_path)),
             "llm": bool(shutil.which(llm_path) or os.path.exists(llm_path)),
+            "opencode": bool(shutil.which(opencode_path) or os.path.exists(opencode_path)),
             "custom": True,
         }
 
@@ -53,7 +56,9 @@ class CliFactory:
             return AiderRunner(timeout_seconds=timeout_seconds, stream_cb=stream_cb)
         if c_type in ("llm", "llm-cli", "openai-cli", "codex"):
             return LlmRunner(timeout_seconds=timeout_seconds, stream_cb=stream_cb)
+        if c_type in ("opencode", "open-code"):
+            return OpenCodeRunner(timeout_seconds=timeout_seconds, stream_cb=stream_cb)
         if c_type == "custom":
             return CustomRunner(command_template=custom_command or "", timeout_seconds=timeout_seconds, stream_cb=stream_cb)
 
-        raise AdapterError(f"Unsupported CLI type '{cli_type}'. Supported: antigravity, claude, copilot, aider, llm, custom")
+        raise AdapterError(f"Unsupported CLI type '{cli_type}'. Supported: antigravity, claude, copilot, aider, llm, opencode, custom")

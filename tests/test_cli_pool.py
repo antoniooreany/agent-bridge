@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 from agent_bridge.cli_pool.base import BaseCliRunner
 from agent_bridge.cli_pool.custom_runner import CustomRunner
 from agent_bridge.cli_pool.factory import CliFactory
+from agent_bridge.cli_pool.opencode_runner import OpenCodeRunner
 from agent_bridge.exceptions import AdapterError
 
 
@@ -26,6 +27,9 @@ def test_cli_factory_creates_runners():
 
     runner_custom = CliFactory.create("custom", custom_command="echo {prompt}")
     assert runner_custom.cli_type == "custom"
+
+    runner_opencode = CliFactory.create("opencode")
+    assert runner_opencode.cli_type == "opencode"
 
 
 def test_cli_factory_unsupported_type_raises():
@@ -53,4 +57,13 @@ def test_detect_available_clis():
     assert "aider" in detected
     assert "llm" in detected
     assert "custom" in detected
+    assert "opencode" in detected
     assert detected["custom"] is True
+
+
+def test_opencode_runner_command():
+    runner = OpenCodeRunner(timeout_seconds=30.0)
+    runner._execute_command = MagicMock(return_value="ok")
+    out = runner.run(prompt="ping", project_dir=".")
+    assert out == "ok"
+    assert runner._execute_command.call_args[0][0][1:] == ["run", "ping"]
