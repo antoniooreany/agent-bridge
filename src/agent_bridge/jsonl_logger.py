@@ -68,6 +68,7 @@ def _redact_command(command):
         if matched_prefix:
             continue
         text = _INLINE_SECRET_RE.sub(r"\1=[REDACTED]", text)
+        text = _redact_secrets(text)
         text = _KNOWN_TOKEN_RE.sub("[REDACTED]", text)
         redacted.append(text)
     return redacted
@@ -97,7 +98,7 @@ class PingPongJsonlLogger:
         safe_prompt = _redact_secrets(prompt or "")
         safe_received = _redact_secrets(received or "")
         safe_stderr = _redact_secrets(stderr or "")
-        safe_cmd = [_redact_secrets(part) for part in (command or [])]
+        safe_cmd = _redact_command(command) if command is not None else []
 
         record: Dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
