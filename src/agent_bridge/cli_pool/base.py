@@ -242,6 +242,19 @@ class BaseCliRunner:
         except subprocess.TimeoutExpired:
             proc.kill()
 
+        _proc = locals().get('proc') or locals().get('process')
+        if _proc is not None:
+            self.last_exit_code = getattr(_proc, 'returncode', self.last_exit_code)
+            _err = getattr(_proc, 'stderr', None)
+            if _err is not None and hasattr(_err, 'read'):
+                try:
+                    _raw_err = _err.read()
+                    if isinstance(_raw_err, bytes):
+                        _raw_err = _raw_err.decode('utf-8', errors='replace')
+                    if _raw_err:
+                        self.last_stderr = re.sub(r'(sk-[A-Za-z0-9_-]{6,}|AIza[A-Za-z0-9_-]{6,}|Bearer\s+[A-Za-z0-9._-]+)', '[REDACTED]', _raw_err)
+                except Exception:
+                    pass
         return "\n".join(output_lines)
 
     def _execute_command(
