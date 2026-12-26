@@ -1,3 +1,6 @@
+import logging
+from typing import Any, Iterable
+from datetime import timezone
 """Google Gemini Client Adapter with Multi-Key Rotation and Intelligent 429 Rate-Limit Retries."""
 
 from datetime import datetime
@@ -38,6 +41,7 @@ class GeminiClient:
         timeout_seconds: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
         max_retries: int = 3,
         stream_cb: Optional[Callable[[str], None]] = None,
+        log_path: Optional[str] = None,
     ):
         if not api_keys:
             raise ProviderError("At least one Gemini API key must be provided.")
@@ -121,3 +125,269 @@ class GeminiClient:
             f"Recommendation: Switch model to 'gemini-3-flash-preview' or 'gemini-2.5-flash' for higher RPM, "
             f"or configure all 4 API keys via GEMINI_API_KEYS for auto-rotation. Details: {last_error_msg}"
         )
+
+
+    def _get_stream_cb(self):
+        return getattr(self, "stream_cb", None) or getattr(self, "_stream_cb", None)
+
+    def _get_api_keys(self) -> list[str]:
+        if isinstance(getattr(self, "_api_keys", None), list) and self._api_keys:
+            return list(self._api_keys)
+        keys = getattr(self, "api_keys", None)
+        if isinstance(keys, (list, tuple)) and keys:
+            return [k for k in keys if k]
+        single = getattr(self, "api_key", None)
+        return [single] if single else []
+
+    def _is_retryable_stream_error(self, exc: Exception) -> bool:
+        msg = str(exc)
+        return any(code in msg for code in ("429", "500", "502", "503", "504", "5xx"))
+
+    def _append_jsonl_telemetry(self, payload: dict, secrets: tuple[str, ...] = ()) -> None:
+        log_path = getattr(self, "_log_path", None)
+        if not log_path:
+            return
+        try:
+            log_path = Path(log_path)
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            line = json.dumps(payload, ensure_ascii=False, default=str)
+            if "_redact_gemini_text" in globals():
+                line = _redact_gemini_text(line, secrets)
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except Exception as exc:
+            logging.getLogger(__name__).warning("gemini_jsonl_write_failed: %s", exc)
+
+    def start_streaming(self, prompt: str, run_id: str = "run-unknown") -> str:
+        keys = self._get_api_keys()
+        secrets = tuple(keys)
+        cb = self._get_stream_cb()
+        logger = logging.getLogger(__name__)
+
+        chunks_out: list[str] = []
+        chunk_index = 0
+        max_attempts = max(len(keys) * 2, 3)
+        last_exc: Exception | None = None
+
+        for attempt in range(max_attempts):
+            key_index = attempt % len(keys) if keys else 0
+            current_key = keys[key_index] if keys else ""
+            try:
+                if hasattr(self, "_open_stream_for_key"):
+                    raw_iter = self._open_stream_for_key(current_key, prompt)
+                elif hasattr(self, "_iter_raw_stream"):
+                    raw_iter = self._iter_raw_stream(prompt)
+                else:
+                    raise AttributeError("GeminiClient has no stream iterator")
+
+                for raw_chunk in raw_iter:
+                    text = str(raw_chunk)
+                    safe_chunk = _redact_gemini_text(text, secrets) if "_redact_gemini_text" in globals() else text
+                    chunks_out.append(safe_chunk)
+                    meta = {
+                        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        "run_id": run_id,
+                        "chunk_index": chunk_index,
+                        "key_index": key_index,
+                    }
+                    chunk_index += 1
+                    if callable(cb):
+                        cb(safe_chunk, meta)
+
+                joined = "".join(chunks_out)
+                self._append_jsonl_telemetry(
+                    {
+                        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                        "run_id": run_id,
+                        "event": "stream_completed",
+                        "prompt": _redact_gemini_text(prompt, secrets) if "_redact_gemini_text" in globals() else prompt,
+                        "output": joined,
+                    },
+                    secrets=secrets,
+                )
+                return joined
+            except Exception as exc:
+                last_exc = exc
+                if not self._is_retryable_stream_error(exc) or attempt == max_attempts - 1:
+                    logger.error("gemini_stream_failed run_id=%s key_index=%s err=%s", run_id, key_index, exc)
+                    raise
+                backoff_s = round(0.1 * (2 ** min(attempt, 4)), 3)
+                retry_meta = {
+                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                    "run_id": run_id,
+                    "event": "provider_retry",
+                    "attempt": attempt,
+                    "key_index": key_index,
+                    "backoff_s": backoff_s,
+                }
+                logger.info("provider_retry run_id=%s key_index=%s backoff_s=%s", run_id, key_index, backoff_s)
+                if callable(cb):
+                    cb("", retry_meta)
+                time.sleep(backoff_s)
+
+        if last_exc is not None:
+            raise last_exc
+        return ""
+
+
+
+import json as _json
+import logging as _logging
+import time as _time
+from datetime import datetime as _datetime, timezone as _timezone
+from pathlib import Path as _Path
+from typing import Any as _Any, Callable as _Callable, Iterable as _Iterable
+
+_REDACTION_PATTERNS = (
+    re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._\-]+"),
+    re.compile(r"(?i)\b(api[-_]?key|token|secret|password|passwd)\s*[:=]\s*[^\s,;]+"),
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]+\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]+\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{10,}\b"),
+    re.compile(r"\bxai-[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\bpplx-[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\bgsk_[A-Za-z0-9_-]{8,}\b"),
+)
+
+def _redact_gemini_text(text: str, extra_secrets: _Iterable[str] = ()) -> str:
+    out = str(text)
+    for secret in extra_secrets:
+        if secret:
+            out = out.replace(secret, "[REDACTED]")
+    for pat in _REDACTION_PATTERNS:
+        if pat.groups:
+            out = pat.sub(r"\1[REDACTED]", out)
+        else:
+            out = pat.sub("[REDACTED]", out)
+    return out
+
+    def _configure_stream_telemetry(
+        self,
+        api_keys: _Iterable[str] | None = None,
+        stream_cb: _Callable[[str, dict[str, _Any]], None] | None = None,
+        log_path: str | _Path | None = None,
+    ) -> None:
+        existing_keys = getattr(self, "api_keys", None)
+        if api_keys is not None:
+            self._api_keys = [k for k in api_keys if k]
+        elif isinstance(existing_keys, (list, tuple)):
+            self._api_keys = [k for k in existing_keys if k]
+        else:
+            single = getattr(self, "api_key", None)
+            self._api_keys = [single] if single else []
+        if stream_cb is not None or not hasattr(self, "stream_cb"):
+            self.stream_cb = stream_cb
+            self._stream_cb = stream_cb
+        self._log_path = _Path(log_path) if log_path is not None else None
+        self._stream_logger = _logging.getLogger(__name__)
+
+    def _is_retryable_stream_error(self, exc: Exception) -> bool:
+        msg = str(exc)
+        return any(code in msg for code in ("429", "500", "502", "503", "504", "5xx"))
+
+    def _emit_stream_meta(self, meta: dict[str, _Any], secrets: _Iterable[str] = ()) -> None:
+        cb = getattr(self, "stream_cb", None) or getattr(self, "_stream_cb", None)
+        if callable(cb):
+            safe_meta = {
+                k: (_redact_gemini_text(v, secrets) if isinstance(v, str) else v)
+                for k, v in meta.items()
+            }
+            cb("", safe_meta)
+
+    def _append_jsonl_telemetry(self, payload: dict[str, _Any], secrets: _Iterable[str] = ()) -> None:
+        log_path = getattr(self, "_log_path", None)
+        if not log_path:
+            return
+        try:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            serialized = _json.dumps(payload, ensure_ascii=False, default=str)
+            safe_line = _redact_gemini_text(serialized, secrets)
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(safe_line + "\n")
+        except Exception as exc:
+            getattr(self, "_stream_logger", _logging.getLogger(__name__)).warning(
+                "gemini_jsonl_write_failed: %s",
+                _redact_gemini_text(str(exc), secrets),
+            )
+
+    def start_streaming(self, prompt: str, run_id: str = "run-unknown") -> str:
+        keys = list(getattr(self, "_api_keys", []) or [])
+        secrets = tuple(keys)
+        cb = getattr(self, "stream_cb", None) or getattr(self, "_stream_cb", None)
+        logger = getattr(self, "_stream_logger", _logging.getLogger(__name__))
+
+        chunks_out: list[str] = []
+        chunk_index = 0
+        max_attempts = max(len(keys) * 2, 3)
+        last_exc: Exception | None = None
+
+        for attempt in range(max_attempts):
+            key_index = attempt % len(keys) if keys else 0
+            current_key = keys[key_index] if keys else ""
+            try:
+                if hasattr(self, "_open_stream_for_key"):
+                    raw_iter = self._open_stream_for_key(current_key, prompt)
+                elif hasattr(self, "_iter_raw_stream"):
+                    raw_iter = self._iter_raw_stream(prompt)
+                else:
+                    raise AttributeError("GeminiClient has no stream iterator")
+
+                for raw_chunk in raw_iter:
+                    text = str(raw_chunk)
+                    safe_chunk = _redact_gemini_text(text, secrets)
+                    chunks_out.append(safe_chunk)
+                    meta = {
+                        "timestamp_utc": _datetime.now(_timezone.utc).isoformat(),
+                        "run_id": run_id,
+                        "chunk_index": chunk_index,
+                        "key_index": key_index,
+                    }
+                    chunk_index += 1
+                    if callable(cb):
+                        cb(safe_chunk, meta)
+
+                joined = "".join(chunks_out)
+                self._append_jsonl_telemetry(
+                    {
+                        "timestamp_utc": _datetime.now(_timezone.utc).isoformat(),
+                        "run_id": run_id,
+                        "event": "stream_completed",
+                        "prompt": _redact_gemini_text(prompt, secrets),
+                        "output": joined,
+                    },
+                    secrets=secrets,
+                )
+                return joined
+            except Exception as exc:
+                last_exc = exc
+                if not self._is_retryable_stream_error(exc) or attempt == max_attempts - 1:
+                    logger.error(
+                        "gemini_stream_failed run_id=%s key_index=%s err=%s",
+                        run_id,
+                        key_index,
+                        _redact_gemini_text(str(exc), secrets),
+                    )
+                    raise
+                backoff_s = round(0.1 * (2 ** min(attempt, 4)), 3)
+                retry_meta = {
+                    "timestamp_utc": _datetime.now(_timezone.utc).isoformat(),
+                    "run_id": run_id,
+                    "event": "provider_retry",
+                    "attempt": attempt,
+                    "key_index": key_index,
+                    "backoff_s": backoff_s,
+                    "error": _redact_gemini_text(str(exc), secrets),
+                }
+                logger.info(
+                    "provider_retry run_id=%s key_index=%s backoff_s=%s",
+                    run_id,
+                    key_index,
+                    backoff_s,
+                )
+                self._emit_stream_meta(retry_meta, secrets=secrets)
+                _time.sleep(backoff_s)
+
+        if last_exc is not None:
+            raise last_exc
+        return ""

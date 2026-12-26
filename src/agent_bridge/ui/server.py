@@ -1,3 +1,5 @@
+import re
+MAX_UI_EVENTS = 500
 from pathlib import Path
 """Lightweight Web UI Server for Agent Bridge with Comprehensive Telemetry & System Logs."""
 
@@ -51,16 +53,20 @@ _WORKER_DISPLAY_LABELS = {
 def _emit_log(level: str, source: str, message: str, meta: Optional[Dict[str, Any]] = None):
     """Appends a structured log event to the global telemetry stream."""
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    safe_msg = _ui_redact(str(message))
+    safe_meta = meta or {}
     with _active_lock:
         _events_queue.append({
             "type": "log_line",
             "level": level.upper(),
             "source": source,
-            "message": message,
+            "message": safe_msg,
             "timestamp": timestamp,
-            "meta": meta or {},
+            "meta": safe_meta,
         })
-
+        limit = globals().get("MAX_UI_EVENTS", 500)
+        if isinstance(limit, int) and limit > 0 and len(_events_queue) > limit:
+            del _events_queue[:-limit]
 
 class BridgeRequestHandler(SimpleHTTPRequestHandler):
     """Handles REST API and serves the dashboard static frontend."""
@@ -74,7 +80,6 @@ class BridgeRequestHandler(SimpleHTTPRequestHandler):
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -393,8 +398,10 @@ def start_ui_server(host: str = DEFAULT_UI_HOST, port: int = DEFAULT_UI_PORT):
                     ch = msvcrt.getch()
                     if ch == b'\x1b':
                         print("\nESC pressed. Shutting down server...", flush=True)
-                        import os
-                        os._exit(0)
+                        _emit_log("INFO", "SERVER", "ESC pressed. Shutting down server gracefully.")
+                        import threading as _t
+                        _t.Thread(target=server.shutdown, daemon=True).start()
+                        return
                 time.sleep(0.1)
                 
     t = threading.Thread(target=_listen_esc, daemon=True)
@@ -402,9 +409,9 @@ def start_ui_server(host: str = DEFAULT_UI_HOST, port: int = DEFAULT_UI_PORT):
 
     try:
         server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nShutting down server...")
+    finally:
         server.server_close()
+        print("Server socket closed. Port released.", flush=True)
 
 
 _JSONL_LOG_DIR = Path.home() / ".agent-bridge" / "logs"
@@ -434,3 +441,15 @@ def persist_round_jsonl(event, logger=None, log_dir=None):
         )
     except Exception:
         return None
+
+_SECRET_PATTERNS_UI = [
+    re.compile(r"sk-(?:proj-|live-|ant-)?[A-Za-z0-9_-]{8,}"),
+    re.compile(r"xai-[A-Za-z0-9_-]{8,}"),
+    re.compile(r"AIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"ghp_[0-9A-Za-z]{20,}"),
+]
+def _ui_redact(val: str) -> str:
+    out = val
+    for pat in _SECRET_PATTERNS_UI:
+        out = pat.sub("[REDACTED]", out)
+    return out

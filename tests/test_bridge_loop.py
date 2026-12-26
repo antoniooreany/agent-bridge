@@ -16,6 +16,13 @@ class FakeAdapter:
             return self.responses.pop(0)
         return "Default fake response"
 
+        def send_with_status(self, message: str, status: str) -> str:
+            """Mock adapter that returns response with status tracking."""
+            self.received_messages.append(message)
+            if self.responses:
+                return self.responses.pop(0)
+            return "Default fake response"
+
 
 def test_initial_message_sent_to_first_side():
     agy = FakeAdapter([f"Response 1\n{DEFAULT_STOP_WORD}"])
@@ -166,3 +173,50 @@ def test_worker_label_swap_persists_across_full_conversation():
     assert res.events[2].receiver == "OPENAI (GPT-4O)"
     assert res.events[3].sender == "OPENAI (GPT-4O)"
     assert res.events[3].receiver == "AIDER CLI"
+
+
+def test_timeout_terminates_loop_without_forwarding_to_next_agent():
+    """Test that timeout stops the loop and doesn't forward to next agent."""
+    # Mock Antigravity adapter to return timeout status
+    agy = FakeAdapter([])
+    # Set up adapter with timeout status by mocking the last_status property
+    class MockAntigravityAdapter:
+        def __init__(self):
+            self._last_status = "timeout"
+            
+        @property
+        def last_status(self):
+            return self._last_status
+            
+        def send(self, message: str) -> str:
+            # Return partial output without stub (simulating timeout)
+            return "Partial output from Antigravity CLI"
+    
+    # Mock perplexity adapter to return normal response (should not be reached)
+    ai = FakeAdapter(["AI response"])
+    
+    # Create loop with max_rounds=3 to ensure it would normally continue
+    loop = BridgeLoop(
+        antigravity_adapter=MockAntigravityAdapter(),
+        perplexity_adapter=ai,
+        max_rounds=3,
+        worker_label="ANTIGRAVITY CLI",
+    )
+    
+    # Run the loop - it should stop after 1 round due to timeout
+    res = loop.run("initial prompt", first_turn="antigravity")
+    
+    # Verify timeout termination
+    assert res.stopped_by_timeout is True  # New status check
+    assert res.stopped_by_stop_word is False
+    assert res.max_rounds_reached is False
+    assert res.total_rounds == 1  # Should only complete 1 round before timeout
+    assert len(res.events) == 1  # Only one event recorded
+    assert res.events[0].sender == "ANTIGRAVITY CLI"
+    assert res.events[0].received_message == "Partial output from Antigravity CLI"
+    
+    # Verify that the next agent was NOT called (no second round)
+    # Since we're testing the internal state, we can verify by checking that 
+    # the perplexity adapter's send method was not called a second time
+    # But since our mock doesn't track calls, we'll check that we only have 1 event
+    assert len(res.events) == 1

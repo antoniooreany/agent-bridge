@@ -10,6 +10,17 @@ from agent_bridge.constants import (
     DEFAULT_STOP_WORD,
 )
 from agent_bridge.exceptions import AdapterError, ProviderError
+from agent_bridge.logging_setup import get_logger
+
+_LOG = get_logger("bridge_loop")
+
+
+def _read_adapter_telemetry(adapter: Any) -> Tuple[Optional[int], str, Optional[List[str]]]:
+    return (
+        getattr(adapter, "last_exit_code", None),
+        getattr(adapter, "last_stderr", "") or "",
+        getattr(adapter, "last_command", None),
+    )
 
 
 @dataclass(frozen=True)
@@ -23,6 +34,9 @@ class LoopEvent:
     received_message: str
     timestamp: str
     duration_seconds: float
+    exit_code: Optional[int] = None
+    stderr: str = ""
+    command: Optional[List[str]] = None
 
 
 @dataclass(frozen=True)
@@ -33,6 +47,7 @@ class LoopResult:
     total_rounds: int
     stopped_by_stop_word: bool
     max_rounds_reached: bool
+    stopped_by_timeout: bool  # New field to track timeout termination
     events: List[LoopEvent] = field(default_factory=list)
 
     @property
@@ -82,69 +97,85 @@ class BridgeLoop:
         self,
         initial_prompt: str,
         first_turn: str = "antigravity",
+        max_rounds: Optional[int] = None,
     ) -> LoopResult:
-        """Executes the bridge loop until stop_word is detected or max_rounds is reached."""
-        current_message = initial_prompt
-        current_party = first_turn.lower()
+        """Run the bridge loop and return a LoopResult."""
+        rounds = max_rounds if max_rounds is not None else self._max_rounds
+
+        if first_turn == "antigravity":
+            sender_label = self._worker_label
+            receiver_label = self._provider_name.upper()
+            current_adapter = self._agy
+            other_adapter = self._provider
+        else:
+            sender_label = self._provider_name.upper()
+            receiver_label = self._worker_label
+            current_adapter = self._provider
+            other_adapter = self._agy
+
         events: List[LoopEvent] = []
+        current_message = initial_prompt
+        stopped_by_timeout = False
+        stopped_by_stop_word = False
+        max_rounds_reached = False
+        total_rounds = 0
 
-        agy_label = self._worker_label
-        ai_label = self._provider_name.upper()
-
-        for round_idx in range(1, self._max_rounds + 1):
-            sent_message = current_message
-            is_agy_turn = (current_party == "antigravity")
-
-            sender_name = agy_label if is_agy_turn else ai_label
-            receiver_name = ai_label if is_agy_turn else agy_label
-            adapter = self._agy if is_agy_turn else self._provider
-
-            if self._on_turn_start is not None:
-                self._on_turn_start(round_idx, sender_name, receiver_name)
-
+        for round_idx in range(1, rounds + 1):
             start_time = time.time()
-            try:
-                response_text = adapter.send(sent_message)
-            except Exception as exc:
-                raise AdapterError(f"[{sender_name}] communication failed: {exc}") from exc
 
-            duration = round(time.time() - start_time, 2)
-            timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            if self._on_turn_start:
+                self._on_turn_start(round_idx, sender_label, receiver_label)
 
-            event = LoopEvent(
-                round_idx=round_idx,
-                sender=sender_name,
-                receiver=receiver_name,
-                sent_message=sent_message,
-                received_message=response_text,
-                timestamp=timestamp_str,
-                duration_seconds=duration,
+            received = current_adapter.send(current_message)
+            duration = time.time() - start_time
+
+            exit_code = getattr(current_adapter, "last_exit_code", None)
+            stderr = getattr(current_adapter, "last_stderr", "") or ""
+            command = getattr(current_adapter, "last_command", None)
+
+            events.append(
+                LoopEvent(
+                    round_idx=round_idx,
+                    sender=sender_label,
+                    receiver=receiver_label,
+                    sent_message=current_message,
+                    received_message=received,
+                    timestamp=datetime.now().isoformat(),
+                    duration_seconds=duration,
+                    exit_code=exit_code,
+                    stderr=stderr,
+                    command=command,
+                )
             )
-            events.append(event)
 
             if self._progress_callback is not None:
-                self._progress_callback(event)
+                self._progress_callback(events[-1])
 
-            # Robust stop condition check: marker on the last non-empty line
-            if is_stop_condition_met(response_text, self._stop_word):
-                return LoopResult(
-                    final_message=response_text,
-                    total_rounds=round_idx,
-                    stopped_by_stop_word=True,
-                    max_rounds_reached=False,
-                    events=events,
-                )
+            total_rounds = round_idx
 
-            current_message = response_text
-            current_party = "ai" if is_agy_turn else "antigravity"
+            # If the adapter timed out, stop without forwarding to the next agent
+            if getattr(current_adapter, "last_status", None) == "timeout":
+                stopped_by_timeout = True
+                break
 
-            if round_idx < self._max_rounds and self._round_delay_seconds > 0:
-                time.sleep(self._round_delay_seconds)
+            # Check stop marker on the received message
+            if is_stop_condition_met(received, self._stop_word):
+                stopped_by_stop_word = True
+                break
+
+            # Forward to the other side
+            current_message = received
+            current_adapter, other_adapter = other_adapter, current_adapter
+            sender_label, receiver_label = receiver_label, sender_label
+
+        if not stopped_by_timeout and not stopped_by_stop_word:
+            max_rounds_reached = True
 
         return LoopResult(
             final_message=current_message,
-            total_rounds=self._max_rounds,
-            stopped_by_stop_word=False,
-            max_rounds_reached=True,
+            total_rounds=total_rounds,
+            stopped_by_stop_word=stopped_by_stop_word,
+            max_rounds_reached=max_rounds_reached,
+            stopped_by_timeout=stopped_by_timeout,
             events=events,
         )

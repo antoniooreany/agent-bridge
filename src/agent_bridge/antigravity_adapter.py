@@ -9,6 +9,9 @@ import time
 from typing import Any, Callable, Optional
 from agent_bridge.exceptions import AdapterError
 from agent_bridge.constants import DEFAULT_CLI_TIMEOUT_SECONDS
+from agent_bridge.logging_setup import get_logger
+
+_LOG = get_logger("antigravity_adapter")
 
 
 def _normalize_pty_env(env):
@@ -74,6 +77,8 @@ def _default_runner(
 
     stdout_lines = []
     
+    # Store process reference for timeout detection
+    proc = None
     try:
         if os.name == "nt":
             import winpty
@@ -99,7 +104,7 @@ def _default_runner(
                             stream_cb(data.strip())
                     except Exception:
                         break
-
+            
             t_out = threading.Thread(target=read_output, daemon=True)
             t_out.start()
             
@@ -110,7 +115,7 @@ def _default_runner(
                 if time.time() - start_time > timeout:
                     if hasattr(pty, "close"): pty.close()
                     full_stdout = "".join(stdout_lines).strip()
-                    return full_stdout + f"\n\n[SYSTEM: Agent paused after reaching {timeout}s time limit. Handing over to Reviewer.]"
+                    return full_stdout  # Return partial output without stub
                 time.sleep(0.2)
                 
             t_out.join(timeout=2)
@@ -118,7 +123,7 @@ def _default_runner(
             
             full_stdout = "".join(stdout_lines).strip()
             return full_stdout or "Empty response received from Antigravity CLI."
-
+            
         else:
             # POSIX systems (Linux/Mac)
             import pty
@@ -161,10 +166,10 @@ def _default_runner(
                                 stdout_lines.append(data)
                                 if stream_cb and data.strip():
                                     stream_cb(data.strip())
-                        except OSError:
-                            pass
+                        except OSError as exc:
+                            _LOG.debug("PTY drain read stopped: %s", exc)
                         break
-
+            
             t_out = threading.Thread(target=read_pty, daemon=True)
             t_out.start()
             
@@ -174,7 +179,7 @@ def _default_runner(
                 if time.time() - start_time > timeout:
                     proc.kill()
                     full_stdout = "".join(stdout_lines).strip()
-                    return full_stdout + f"\n\n[SYSTEM: Agent paused after reaching {timeout}s time limit. Handing over to Reviewer.]"
+                    return full_stdout  # Return partial output without stub
                 time.sleep(0.2)
                 
             t_out.join(timeout=2)
@@ -212,14 +217,38 @@ class AntigravityAdapter:
         runner: Optional[Callable[..., Any]] = None,
         project_dir: Optional[str] = None,
         stream_cb: Optional[Callable[[str], None]] = None,
+        telemetry_source: Optional[Any] = None,
     ):
         self._runner = runner or _default_runner
         self._project_dir = project_dir
         self._stream_cb = stream_cb
+        self._telemetry_source = (
+            telemetry_source if telemetry_source is not None else getattr(runner, "__self__", None)
+        )
 
     @property
     def project_dir(self) -> Optional[str]:
         return self._project_dir
+
+    @property
+    def last_exit_code(self) -> Optional[int]:
+        return getattr(self._telemetry_source, "last_exit_code", None)
+
+    @property
+    def last_stderr(self) -> str:
+        return getattr(self._telemetry_source, "last_stderr", "") or ""
+
+    @property
+    def last_command(self) -> Optional[list]:
+        return getattr(self._telemetry_source, "last_command", None)
+
+    @property
+    def last_status(self) -> str:
+        """Returns the execution status: 'success', 'timeout', or 'error' (if exception occurred)."""
+        try:
+            return getattr(self._telemetry_source, "last_status", "success")
+        except Exception:
+            return "error"
 
     def send(self, message: str) -> str:
         """Sends a message to Antigravity CLI and returns the normalized string response."""
