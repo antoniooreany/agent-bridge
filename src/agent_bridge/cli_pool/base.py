@@ -18,6 +18,7 @@ def _normalize_pty_env(env):
         return None
     return {str(k): str(v) for k, v in dict(env).items() if v is not None}
 
+
 # Try importing winpty for Windows Pseudo-Terminal (ConPTY) support
 try:
     import winpty
@@ -63,6 +64,8 @@ class BaseCliRunner:
         self.last_exit_code = None
         self.last_stderr = ""
         self.stream_cb = stream_cb
+        self.last_status = "success"  # New status field
+        self.last_command = None
 
     def _execute_with_pty(
         self,
@@ -90,11 +93,11 @@ class BaseCliRunner:
         output_chunks: List[str] = []
         last_heartbeat = start_time
         clean_lines: List[str] = []
-        
+
         import queue
         out_queue = queue.Queue()
         done_flag = threading.Event()
-        
+
         def _read_pty():
             with open(os.path.join(cwd, "agent_bridge_pty.log"), "a", encoding="utf-8") as f:
                 f.write(f"\n--- NEW RUN: {datetime.now()} ---\n")
@@ -110,7 +113,7 @@ class BaseCliRunner:
                             break
                 finally:
                     done_flag.set()
-                
+
         t_reader = threading.Thread(target=_read_pty, daemon=True)
         t_reader.start()
 
@@ -144,7 +147,8 @@ class BaseCliRunner:
                 if not full_clean_text:
                     full_clean_text = strip_ansi_codes("".join(output_chunks)).strip()
                 
-                return full_clean_text + f"\n\n[SYSTEM: Agent paused after reaching {self.timeout_seconds}s time limit. Handing over to Reviewer.]"
+                self.last_status = "timeout"  # New status tracking
+                return full_clean_text  # No stub - just partial output
 
             if (now - last_heartbeat) >= 3.0 and pty.isalive():
                 log_fn(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s)...")
@@ -157,6 +161,8 @@ class BaseCliRunner:
             exit_code = -1
             
         log_fn(f"✓ {self.cli_type.upper()} finished via ConPTY in {total_duration:.2f}s (Exit code: {exit_code})")
+        self.last_exit_code = exit_code
+        self.last_status = "success"  # Mark as successful completion
 
         full_clean_text = "\n".join(clean_lines).strip()
         if not full_clean_text:
@@ -231,7 +237,8 @@ class BaseCliRunner:
             if elapsed > self.timeout_seconds:
                 proc.kill()
                 log_fn(f"⏱ Timeout expired after {elapsed:.1f}s, passing the baton.")
-                return "\n".join(output_lines) + f"\n\n[SYSTEM: Agent paused after reaching {self.timeout_seconds}s time limit. Handing over to Reviewer.]"
+                self.last_status = "timeout"  # New status tracking
+                return "\n".join(output_lines)  # No stub - just partial output
 
             if (now - last_heartbeat) >= 3.0 and not done_flag.is_set():
                 log_fn(f"⏳ [{self.cli_type.upper()}] Thinking / Analyzing workspace (elapsed: {elapsed:.1f}s, PID: {proc.pid})...")
@@ -241,11 +248,11 @@ class BaseCliRunner:
             proc.wait(timeout=5.0)
         except subprocess.TimeoutExpired:
             proc.kill()
+            self.last_status = "timeout"  # New status tracking
 
-        _proc = locals().get('proc') or locals().get('process')
-        if _proc is not None:
-            self.last_exit_code = getattr(_proc, 'returncode', self.last_exit_code)
-            _err = getattr(_proc, 'stderr', None)
+        try:
+            self.last_exit_code = getattr(proc, 'returncode', self.last_exit_code)
+            _err = getattr(proc, 'stderr', None)
             if _err is not None and hasattr(_err, 'read'):
                 try:
                     _raw_err = _err.read()
@@ -255,6 +262,10 @@ class BaseCliRunner:
                         self.last_stderr = re.sub(r'(sk-[A-Za-z0-9_-]{6,}|AIza[A-Za-z0-9_-]{6,}|Bearer\s+[A-Za-z0-9._-]+)', '[REDACTED]', _raw_err)
                 except Exception:
                     pass
+        except Exception:
+            pass
+            
+        self.last_status = "success"  # Mark as successful completion
         return "\n".join(output_lines)
 
     def _execute_command(
@@ -266,6 +277,10 @@ class BaseCliRunner:
         effective_cb = stream_cb or self.stream_cb
         effective_cwd = project_dir or os.getcwd()
 
+        self.last_command = list(cmd)
+        self.last_exit_code = None
+        self.last_stderr = ""
+        self.last_status = "success"  # Reset status before execution
         def _log(msg: str):
             if effective_cb:
                 timestamp = datetime.now().strftime("%H:%M:%S")
